@@ -86,9 +86,6 @@ cp firmware/config_example.h firmware/config.h
 # 4. Abra firmware/main.ino no Arduino IDE e carregue no ESP32
 ```
 
-> ⚠️ O arquivo `config.h` está no `.gitignore` e **nunca deve ser commitado**.  
-> Use `config_example.h` como referência pública da estrutura.
-
 ### 2. App
 
 ```bash
@@ -111,10 +108,8 @@ eas build --platform android --profile preview
 | ESP32 | `firmware/config.h` | Wi-Fi, HiveMQ, Supabase |
 | App | `supabaseConfig.ts` | URL e anon key do Supabase |
 
-As credenciais reais **não são versionadas**. Consulte `config_example.h` para a estrutura esperada.
 
 ---
-
 ## Banco de dados (Supabase)
 
 5 tabelas com Row Level Security habilitado:
