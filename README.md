@@ -3,7 +3,7 @@
 Monitoramento de temperatura e umidade em tempo real via IoT, com alertas no smartphone.
 
 > Projeto de TCC — Técnico em Desenvolvimento de Sistemas · SENAI · 2026  
-> Equipe: João Vitor Silva · Dailan · Gabriela · Luis Felipe
+> Equipe: João Vitor Silva · Dailan Jesus · Crismaik Lima · Luis Felipe
 
 ---
 
