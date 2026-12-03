@@ -1,68 +1,137 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabaseConfig";
+
+export type TipoAlerta = "temperatura" | "umidade";
+export type EstadoAlerta = "alto" | "baixo";
 
 export type Alerta = {
   id?: number;
   sensor_id: number;
   usuario_id: string;
-  tipo: "temperatura" | "umidade";
+  tipo: TipoAlerta;
   valor_limite: number;
+  valor_min: number | null;
+  valor_max: number | null;
   ativo: boolean;
 };
+
+export type Resultado = { ok: true } | { ok: false; erro: string };
+
+export const PADRAO_ALERTA: Record<TipoAlerta, { min: number; max: number }> = {
+  temperatura: { min: 15, max: 30 },
+  umidade: { min: 30, max: 80 },
+};
+
+export const LIMITES_PERMITIDOS: Record<TipoAlerta, { min: number; max: number }> = {
+  temperatura: { min: -40, max: 80 },
+  umidade: { min: 0, max: 100 },
+};
+
+function limiteMax(alerta: Alerta): number {
+  return alerta.valor_max ?? alerta.valor_limite;
+}
+
+export function avaliarAlerta(
+  alerta: Alerta | null,
+  valor: number | null,
+): EstadoAlerta | null {
+  if (!alerta?.ativo || valor === null) return null;
+  if (valor > limiteMax(alerta)) return "alto";
+  if (alerta.valor_min !== null && valor < alerta.valor_min) return "baixo";
+  return null;
+}
+
+export function descreverFaixa(alerta: Alerta, unidade: string): string {
+  const max = limiteMax(alerta);
+  return alerta.valor_min !== null
+    ? `faixa ${alerta.valor_min}–${max}${unidade}`
+    : `máx ${max}${unidade}`;
+}
+
+export function mensagemAlerta(
+  tipo: TipoAlerta,
+  estado: EstadoAlerta,
+  valor: number,
+  alerta: Alerta,
+  nomeDispositivo: string,
+): { titulo: string; corpo: string } {
+  const un = tipo === "temperatura" ? "°C" : "%";
+  const emoji = tipo === "temperatura" ? "🌡️" : "💧";
+  const nome = tipo === "temperatura" ? "Temperatura" : "Umidade";
+  if (estado === "alto") {
+    return {
+      titulo: `${emoji} ${nome} Alta`,
+      corpo: `${nomeDispositivo}: ${valor}${un} — acima da máxima de ${limiteMax(alerta)}${un}`,
+    };
+  }
+  return {
+    titulo: `${emoji} ${nome} Baixa`,
+    corpo: `${nomeDispositivo}: ${valor}${un} — abaixo da mínima de ${alerta.valor_min}${un}`,
+  };
+}
 
 export function useAlertas(sensorId: number | null) {
   const [alertaTemp, setAlertaTemp] = useState<Alerta | null>(null);
   const [alertaUmid, setAlertaUmid] = useState<Alerta | null>(null);
   const [carregando, setCarregando] = useState(false);
 
-  // Refs para acesso no callback MQTT (evita stale closure)
   const alertaTempRef = useRef<Alerta | null>(null);
   const alertaUmidRef = useRef<Alerta | null>(null);
   alertaTempRef.current = alertaTemp;
   alertaUmidRef.current = alertaUmid;
 
+  const buscarAlertas = useCallback(async (sid: number) => {
+    setCarregando(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from("alertas")
+        .select("*")
+        .eq("sensor_id", sid)
+        .eq("usuario_id", user.id);
+
+      if (error) {
+        console.error("Erro ao buscar alertas:", error.message);
+        return;
+      }
+      setAlertaTemp(data.find((a) => a.tipo === "temperatura") ?? null);
+      setAlertaUmid(data.find((a) => a.tipo === "umidade") ?? null);
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
   useEffect(() => {
+
+    setAlertaTemp(null);
+    setAlertaUmid(null);
     if (!sensorId) return;
     buscarAlertas(sensorId);
-  }, [sensorId]);
+  }, [sensorId, buscarAlertas]);
 
-  async function buscarAlertas(sid: number) {
-    setCarregando(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data } = await supabase
-      .from("alertas")
-      .select("*")
-      .eq("sensor_id", sid)
-      .eq("usuario_id", user.id);
-
-    if (data) {
-      const temp = data.find((a) => a.tipo === "temperatura") ?? null;
-      const umid = data.find((a) => a.tipo === "umidade") ?? null;
-      setAlertaTemp(temp);
-      setAlertaUmid(umid);
-    }
-    setCarregando(false);
+  function estadoDe(tipo: TipoAlerta) {
+    return tipo === "temperatura"
+      ? { atual: alertaTemp, setter: setAlertaTemp }
+      : { atual: alertaUmid, setter: setAlertaUmid };
   }
 
-  async function toggleAlerta(
-    tipo: "temperatura" | "umidade",
-    valorPadrao: number,
-  ) {
-    if (!sensorId) return;
+  async function toggleAlerta(tipo: TipoAlerta): Promise<Resultado> {
+    if (!sensorId) {
+      return { ok: false, erro: "Nenhum sensor vinculado a este dispositivo." };
+    }
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) return { ok: false, erro: "Sessão expirada. Entre novamente." };
 
-    const atual = tipo === "temperatura" ? alertaTemp : alertaUmid;
-    const setter = tipo === "temperatura" ? setAlertaTemp : setAlertaUmid;
+    const { atual, setter } = estadoDe(tipo);
 
     if (!atual) {
-      // Criar novo alerta
+      const padrao = PADRAO_ALERTA[tipo];
       const { data, error } = await supabase
         .from("alertas")
         .insert([
@@ -70,40 +139,61 @@ export function useAlertas(sensorId: number | null) {
             sensor_id: sensorId,
             usuario_id: user.id,
             tipo,
-            valor_limite: valorPadrao,
+            valor_limite: padrao.max,
+            valor_min: padrao.min,
+            valor_max: padrao.max,
             ativo: true,
           },
         ])
         .select()
         .single();
-      if (!error && data) setter(data);
-    } else {
-      // Alternar ativo/inativo
-      const { data, error } = await supabase
-        .from("alertas")
-        .update({ ativo: !atual.ativo })
-        .eq("id", atual.id)
-        .select()
-        .single();
-      if (!error && data) setter(data);
+      if (error || !data) {
+        console.error("Erro ao criar alerta:", error?.message);
+        return { ok: false, erro: error?.message ?? "Não foi possível criar o alerta." };
+      }
+      setter(data);
+      return { ok: true };
     }
-  }
-
-  async function atualizarLimite(
-    tipo: "temperatura" | "umidade",
-    novoLimite: number,
-  ) {
-    const atual = tipo === "temperatura" ? alertaTemp : alertaUmid;
-    const setter = tipo === "temperatura" ? setAlertaTemp : setAlertaUmid;
-    if (!atual?.id) return;
 
     const { data, error } = await supabase
       .from("alertas")
-      .update({ valor_limite: novoLimite })
+      .update({ ativo: !atual.ativo })
       .eq("id", atual.id)
       .select()
       .single();
-    if (!error && data) setter(data);
+    if (error || !data) {
+      console.error("Erro ao alternar alerta:", error?.message);
+      return { ok: false, erro: error?.message ?? "Não foi possível atualizar o alerta." };
+    }
+    setter(data);
+    return { ok: true };
+  }
+
+  async function salvarFaixa(
+    tipo: TipoAlerta,
+    min: number,
+    max: number,
+  ): Promise<Resultado> {
+    if (min >= max) {
+      return { ok: false, erro: "A mínima precisa ser menor que a máxima." };
+    }
+    const { atual, setter } = estadoDe(tipo);
+    if (!atual?.id) {
+      return { ok: false, erro: "Ligue o alerta antes de definir a faixa." };
+    }
+
+    const { data, error } = await supabase
+      .from("alertas")
+      .update({ valor_min: min, valor_max: max, valor_limite: max })
+      .eq("id", atual.id)
+      .select()
+      .single();
+    if (error || !data) {
+      console.error("Erro ao salvar faixa:", error?.message);
+      return { ok: false, erro: error?.message ?? "Não foi possível salvar a faixa." };
+    }
+    setter(data);
+    return { ok: true };
   }
 
   return {
@@ -113,7 +203,7 @@ export function useAlertas(sensorId: number | null) {
     alertaUmidRef,
     carregando,
     toggleAlerta,
-    atualizarLimite,
-    recarregar: (sid: number) => buscarAlertas(sid),
+    salvarFaixa,
+    recarregar: buscarAlertas,
   };
 }
