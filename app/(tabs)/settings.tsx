@@ -12,7 +12,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useAlertas } from "../../hooks/use-alertas";
+import {
+  Alerta,
+  LIMITES_PERMITIDOS,
+  PADRAO_ALERTA,
+  Resultado,
+  TipoAlerta,
+  useAlertas,
+} from "../../hooks/use-alertas";
 import { supabase } from "../../supabaseConfig";
 
 type Dispositivo = {
@@ -23,33 +30,149 @@ type Dispositivo = {
   ativo: boolean;
 };
 
+type BlocoAlertaProps = {
+  tipo: TipoAlerta;
+  titulo: string;
+  unidade: string;
+  corTrilho: string;
+  corThumb: string;
+  alerta: Alerta | null;
+  onToggle: () => Promise<Resultado>;
+  onSalvar: (min: number, max: number) => Promise<Resultado>;
+};
+
+// Um alerta (temperatura ou umidade): switch + faixa mínima/máxima
+function BlocoAlerta({
+  tipo,
+  titulo,
+  unidade,
+  corTrilho,
+  corThumb,
+  alerta,
+  onToggle,
+  onSalvar,
+}: BlocoAlertaProps) {
+  const padrao = PADRAO_ALERTA[tipo];
+  const permitido = LIMITES_PERMITIDOS[tipo];
+  const [minTxt, setMinTxt] = useState(String(padrao.min));
+  const [maxTxt, setMaxTxt] = useState(String(padrao.max));
+  const [salvando, setSalvando] = useState(false);
+  const [status, setStatus] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  // Sincroniza os campos com o que está salvo no banco
+  useEffect(() => {
+    if (alerta) {
+      setMinTxt(String(alerta.valor_min ?? padrao.min));
+      setMaxTxt(String(alerta.valor_max ?? alerta.valor_limite));
+    }
+  }, [alerta?.id, alerta?.valor_min, alerta?.valor_max]);
+
+  async function aoAlternar() {
+    setStatus(null);
+    const r = await onToggle();
+    if (!r.ok) setStatus({ ok: false, texto: r.erro });
+  }
+
+  async function aoSalvar() {
+    const min = parseFloat(minTxt.replace(",", "."));
+    const max = parseFloat(maxTxt.replace(",", "."));
+    if (isNaN(min) || isNaN(max)) {
+      setStatus({ ok: false, texto: "Digite valores numéricos." });
+      return;
+    }
+    if (min < permitido.min || max > permitido.max) {
+      setStatus({
+        ok: false,
+        texto: `Use valores entre ${permitido.min} e ${permitido.max}${unidade}.`,
+      });
+      return;
+    }
+    setSalvando(true);
+    const r = await onSalvar(min, max);
+    setSalvando(false);
+    setStatus(r.ok ? { ok: true, texto: "Faixa salva ✓" } : { ok: false, texto: r.erro });
+  }
+
+  return (
+    <View style={styles.alertaBloco}>
+      <View style={styles.linha}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.linhaTexto}>{titulo}</Text>
+          <Text style={styles.linhaSubTexto}>
+            Notificar quando sair da faixa mínima e máxima
+          </Text>
+        </View>
+        <Switch
+          value={alerta?.ativo ?? false}
+          onValueChange={aoAlternar}
+          trackColor={{ false: "#2d2d3e", true: corTrilho }}
+          thumbColor={alerta?.ativo ? corThumb : "#475569"}
+        />
+      </View>
+
+      {alerta?.ativo && (
+        <View style={styles.limiteRow}>
+          <View style={styles.faixaRow}>
+            <View style={styles.faixaCampo}>
+              <Text style={styles.limiteLabel}>Mínima ({unidade})</Text>
+              <TextInput
+                style={styles.limiteInput}
+                value={minTxt}
+                onChangeText={setMinTxt}
+                keyboardType="numbers-and-punctuation"
+                placeholderTextColor="#475569"
+                selectTextOnFocus
+              />
+            </View>
+            <View style={styles.faixaCampo}>
+              <Text style={styles.limiteLabel}>Máxima ({unidade})</Text>
+              <TextInput
+                style={styles.limiteInput}
+                value={maxTxt}
+                onChangeText={setMaxTxt}
+                keyboardType="numbers-and-punctuation"
+                placeholderTextColor="#475569"
+                selectTextOnFocus
+              />
+            </View>
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.salvarBtn,
+              { backgroundColor: corTrilho },
+              salvando && styles.salvarBtnDisabled,
+            ]}
+            onPress={aoSalvar}
+            disabled={salvando}
+          >
+            <Text style={styles.salvarBtnTexto}>
+              {salvando ? "Salvando..." : "Salvar faixa"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {status && (
+        <Text style={[styles.statusTexto, { color: status.ok ? "#4ade80" : "#f87171" }]}>
+          {status.texto}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
   const [sensorId, setSensorId] = useState<number | null>(null);
   const [dispAtivo, setDispAtivo] = useState<Dispositivo | null>(null);
   const [usuario, setUsuario] = useState<{ nome: string; email: string } | null>(null);
 
-  // Campos de edição dos limites
-  const [limiteTemp, setLimiteTemp] = useState("30");
-  const [limiteUmid, setLimiteUmid] = useState("80");
-  const [salvandoTemp, setSalvandoTemp] = useState(false);
-  const [salvandoUmid, setSalvandoUmid] = useState(false);
-
-  const { alertaTemp, alertaUmid, toggleAlerta, atualizarLimite, recarregar } =
+  const { alertaTemp, alertaUmid, toggleAlerta, salvarFaixa } =
     useAlertas(sensorId);
 
   useEffect(() => {
     buscarDados();
   }, []);
-
-  // Sincroniza campos de texto com valores do banco
-  useEffect(() => {
-    if (alertaTemp) setLimiteTemp(String(alertaTemp.valor_limite));
-  }, [alertaTemp]);
-
-  useEffect(() => {
-    if (alertaUmid) setLimiteUmid(String(alertaUmid.valor_limite));
-  }, [alertaUmid]);
 
   async function buscarDados() {
     const {
@@ -84,26 +207,8 @@ export default function SettingsScreen() {
       .eq("ativo", true)
       .limit(1)
       .single();
-    if (data) {
-      setSensorId(data.id);
-      recarregar(data.id);
-    }
-  }
-
-  async function handleSalvarLimiteTemp() {
-    const valor = parseFloat(limiteTemp.replace(",", "."));
-    if (isNaN(valor)) return;
-    setSalvandoTemp(true);
-    await atualizarLimite("temperatura", valor);
-    setSalvandoTemp(false);
-  }
-
-  async function handleSalvarLimiteUmid() {
-    const valor = parseFloat(limiteUmid.replace(",", "."));
-    if (isNaN(valor)) return;
-    setSalvandoUmid(true);
-    await atualizarLimite("umidade", valor);
-    setSalvandoUmid(false);
+    // O hook useAlertas carrega os alertas assim que o sensorId muda
+    if (data) setSensorId(data.id);
   }
 
   async function handleLogout() {
@@ -197,98 +302,34 @@ export default function SettingsScreen() {
           </View>
         ) : (
           <View style={styles.secao}>
-            {/* Alerta de temperatura */}
-            <View style={styles.alertaBloco}>
-              <View style={styles.linha}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.linhaTexto}>Alerta de temperatura</Text>
-                  <Text style={styles.linhaSubTexto}>
-                    Notificar quando ultrapassar o limite
-                  </Text>
-                </View>
-                <Switch
-                  value={alertaTemp?.ativo ?? false}
-                  onValueChange={() => toggleAlerta("temperatura", 30)}
-                  trackColor={{ false: "#2d2d3e", true: "#7c3aed" }}
-                  thumbColor={alertaTemp?.ativo ? "#a78bfa" : "#475569"}
-                />
-              </View>
-              {alertaTemp?.ativo && (
-                <View style={styles.limiteRow}>
-                  <Text style={styles.limiteLabel}>Limite (°C)</Text>
-                  <View style={styles.limiteInputRow}>
-                    <TextInput
-                      style={styles.limiteInput}
-                      value={limiteTemp}
-                      onChangeText={setLimiteTemp}
-                      keyboardType="decimal-pad"
-                      placeholderTextColor="#475569"
-                      selectTextOnFocus
-                    />
-                    <TouchableOpacity
-                      style={[
-                        styles.salvarBtn,
-                        salvandoTemp && styles.salvarBtnDisabled,
-                      ]}
-                      onPress={handleSalvarLimiteTemp}
-                      disabled={salvandoTemp}
-                    >
-                      <Text style={styles.salvarBtnTexto}>
-                        {salvandoTemp ? "Salvando..." : "Salvar"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </View>
+            {dispAtivo && (
+              <Text style={styles.alertaDispositivo}>
+                Dispositivo: {dispAtivo.nome}
+              </Text>
+            )}
+            <BlocoAlerta
+              tipo="temperatura"
+              titulo="Alerta de temperatura"
+              unidade="°C"
+              corTrilho="#7c3aed"
+              corThumb="#a78bfa"
+              alerta={alertaTemp}
+              onToggle={() => toggleAlerta("temperatura")}
+              onSalvar={(min, max) => salvarFaixa("temperatura", min, max)}
+            />
 
             <View style={styles.separador} />
 
-            {/* Alerta de umidade */}
-            <View style={styles.alertaBloco}>
-              <View style={styles.linha}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.linhaTexto}>Alerta de umidade</Text>
-                  <Text style={styles.linhaSubTexto}>
-                    Notificar quando ultrapassar o limite
-                  </Text>
-                </View>
-                <Switch
-                  value={alertaUmid?.ativo ?? false}
-                  onValueChange={() => toggleAlerta("umidade", 80)}
-                  trackColor={{ false: "#2d2d3e", true: "#0369a1" }}
-                  thumbColor={alertaUmid?.ativo ? "#2dd4bf" : "#475569"}
-                />
-              </View>
-              {alertaUmid?.ativo && (
-                <View style={styles.limiteRow}>
-                  <Text style={styles.limiteLabel}>Limite (%)</Text>
-                  <View style={styles.limiteInputRow}>
-                    <TextInput
-                      style={styles.limiteInput}
-                      value={limiteUmid}
-                      onChangeText={setLimiteUmid}
-                      keyboardType="decimal-pad"
-                      placeholderTextColor="#475569"
-                      selectTextOnFocus
-                    />
-                    <TouchableOpacity
-                      style={[
-                        styles.salvarBtn,
-                        { backgroundColor: "#0369a1" },
-                        salvandoUmid && styles.salvarBtnDisabled,
-                      ]}
-                      onPress={handleSalvarLimiteUmid}
-                      disabled={salvandoUmid}
-                    >
-                      <Text style={styles.salvarBtnTexto}>
-                        {salvandoUmid ? "Salvando..." : "Salvar"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </View>
+            <BlocoAlerta
+              tipo="umidade"
+              titulo="Alerta de umidade"
+              unidade="%"
+              corTrilho="#0369a1"
+              corThumb="#2dd4bf"
+              alerta={alertaUmid}
+              onToggle={() => toggleAlerta("umidade")}
+              onSalvar={(min, max) => salvarFaixa("umidade", min, max)}
+            />
           </View>
         )}
 
@@ -368,13 +409,24 @@ const styles = StyleSheet.create({
     color: "#94a3b8",
     fontSize: 13,
   },
-  limiteInputRow: {
+  faixaRow: {
     flexDirection: "row",
     gap: 10,
-    alignItems: "center",
+  },
+  faixaCampo: {
+    flex: 1,
+    gap: 6,
+  },
+  alertaDispositivo: {
+    color: "#94a3b8",
+    fontSize: 13,
+    marginBottom: 12,
+  },
+  statusTexto: {
+    fontSize: 13,
+    marginTop: 8,
   },
   limiteInput: {
-    flex: 1,
     backgroundColor: "#2d2d3e",
     color: "#fff",
     fontSize: 16,
@@ -389,7 +441,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#7c3aed",
     borderRadius: 8,
     paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    alignItems: "center",
   },
   salvarBtnDisabled: {
     opacity: 0.5,
