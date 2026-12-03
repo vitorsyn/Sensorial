@@ -1,7 +1,7 @@
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import mqtt from "mqtt";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -10,7 +10,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useAlertas } from "../../hooks/use-alertas";
+import {
+  avaliarAlerta,
+  descreverFaixa,
+  mensagemAlerta,
+  useAlertas,
+} from "../../hooks/use-alertas";
 import { useNotificacoes } from "../../hooks/use-notificacoes";
 import { supabase } from "../../supabaseConfig";
 
@@ -36,6 +41,14 @@ export default function HomeScreen() {
 
   const { enviarAlerta } = useNotificacoes();
   const { alertaTempRef, alertaUmidRef, recarregar } = useAlertas(sensorId);
+
+  // As abas ficam montadas: sem isso, os alertas ligados/alterados em
+  // Configurações nunca chegariam aqui até reiniciar o app.
+  useFocusEffect(
+    useCallback(() => {
+      if (sensorId) recarregar(sensorId);
+    }, [sensorId, recarregar]),
+  );
 
   useEffect(() => {
     buscarDispositivos();
@@ -113,26 +126,21 @@ export default function HomeScreen() {
       // --- Checagem de alertas ---
       const agora = Date.now();
 
+      // Dispara quando a leitura sai da faixa mínima/máxima configurada
       const aTemp = alertaTempRef.current;
-      if (aTemp?.ativo && temp > aTemp.valor_limite) {
-        if (agora - ultimoAlertaTemp.current > COOLDOWN_MS) {
-          ultimoAlertaTemp.current = agora;
-          await enviarAlerta(
-            "🌡️ Temperatura Alta",
-            `${dispositivoAtivo.nome}: ${temp}°C — limite de ${aTemp.valor_limite}°C ultrapassado`,
-          );
-        }
+      const estadoTemp = avaliarAlerta(aTemp, temp);
+      if (aTemp && estadoTemp && agora - ultimoAlertaTemp.current > COOLDOWN_MS) {
+        ultimoAlertaTemp.current = agora;
+        const m = mensagemAlerta("temperatura", estadoTemp, temp, aTemp, dispositivoAtivo.nome);
+        await enviarAlerta(m.titulo, m.corpo);
       }
 
       const aUmid = alertaUmidRef.current;
-      if (aUmid?.ativo && umid > aUmid.valor_limite) {
-        if (agora - ultimoAlertaUmid.current > COOLDOWN_MS) {
-          ultimoAlertaUmid.current = agora;
-          await enviarAlerta(
-            "💧 Umidade Alta",
-            `${dispositivoAtivo.nome}: ${umid}% — limite de ${aUmid.valor_limite}% ultrapassado`,
-          );
-        }
+      const estadoUmid = avaliarAlerta(aUmid, umid);
+      if (aUmid && estadoUmid && agora - ultimoAlertaUmid.current > COOLDOWN_MS) {
+        ultimoAlertaUmid.current = agora;
+        const m = mensagemAlerta("umidade", estadoUmid, umid, aUmid, dispositivoAtivo.nome);
+        await enviarAlerta(m.titulo, m.corpo);
       }
       // --- Fim checagem ---
 
@@ -253,11 +261,9 @@ export default function HomeScreen() {
               style={[
                 styles.card,
                 {
-                  backgroundColor:
-                    alertaTempRef.current?.ativo &&
-                    temperatura > (alertaTempRef.current?.valor_limite ?? Infinity)
-                      ? "#7f1d1d"
-                      : "#7c3aed",
+                  backgroundColor: avaliarAlerta(alertaTempRef.current, temperatura)
+                    ? "#7f1d1d"
+                    : "#7c3aed",
                 },
               ]}
             >
@@ -266,7 +272,7 @@ export default function HomeScreen() {
               <Text style={styles.cardLabel}>Temperatura</Text>
               {alertaTempRef.current?.ativo && (
                 <Text style={styles.cardLimite}>
-                  limite {alertaTempRef.current.valor_limite}°C
+                  {descreverFaixa(alertaTempRef.current, "°C")}
                 </Text>
               )}
             </View>
@@ -274,11 +280,9 @@ export default function HomeScreen() {
               style={[
                 styles.card,
                 {
-                  backgroundColor:
-                    alertaUmidRef.current?.ativo &&
-                    umidade > (alertaUmidRef.current?.valor_limite ?? Infinity)
-                      ? "#0c1a2e"
-                      : "#0369a1",
+                  backgroundColor: avaliarAlerta(alertaUmidRef.current, umidade)
+                    ? "#0c1a2e"
+                    : "#0369a1",
                 },
               ]}
             >
@@ -287,7 +291,7 @@ export default function HomeScreen() {
               <Text style={styles.cardLabel}>Umidade</Text>
               {alertaUmidRef.current?.ativo && (
                 <Text style={styles.cardLimite}>
-                  limite {alertaUmidRef.current.valor_limite}%
+                  {descreverFaixa(alertaUmidRef.current, "%")}
                 </Text>
               )}
             </View>
