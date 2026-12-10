@@ -40,7 +40,9 @@ export default function HomeScreen() {
   const COOLDOWN_MS = 5 * 60 * 1000; // 5 minutos
 
   const { enviarAlerta } = useNotificacoes();
-  const { alertaTempRef, alertaUmidRef, recarregar } = useAlertas(sensorId);
+  const { alertaTemp, alertaUmid, alertaTempRef, alertaUmidRef, recarregar } =
+    useAlertas(sensorId);
+
 
   // As abas ficam montadas: sem isso, os alertas ligados/alterados em
   // Configurações nunca chegariam aqui até reiniciar o app.
@@ -76,6 +78,7 @@ export default function HomeScreen() {
   }, [dispositivoAtivo]);
 
   async function buscarSensor(dispositivoId: number) {
+    setSensorId(null);
     const { data } = await supabase
       .from("sensores")
       .select("id")
@@ -116,9 +119,16 @@ export default function HomeScreen() {
     });
 
     client.on("message", async (_topic: string, message: Buffer) => {
-      const dados = JSON.parse(message.toString());
-      const temp: number = dados.temperatura;
-      const umid: number = dados.umidade;
+      let dados: { temperatura?: unknown; umidade?: unknown };
+      try {
+        dados = JSON.parse(message.toString());
+      } catch {
+        console.warn("Mensagem MQTT inválida:", message.toString());
+        return;
+      }
+      const temp = Number(dados.temperatura);
+      const umid = Number(dados.umidade);
+      if (!Number.isFinite(temp) || !Number.isFinite(umid)) return;
 
       setTemperatura(temp);
       setUmidade(umid);
@@ -144,17 +154,9 @@ export default function HomeScreen() {
       }
       // --- Fim checagem ---
 
-      // Salva leitura no Supabase
-      if (sensorId) {
-        try {
-          const { error } = await supabase.from("leituras").insert([
-            { sensor_id: sensorId, temperatura: temp, umidade: umid },
-          ]);
-          if (error) console.error("Erro ao salvar:", error.message);
-        } catch (err) {
-          console.error("Erro:", err);
-        }
-      }
+      // O histórico é gravado pelo próprio ESP32 (firmware/main.ino), que
+      // funciona mesmo com o app fechado. Gravar aqui também duplicaria as
+      // leituras no gráfico.
     });
 
     client.on("error", (err: Error) => {
@@ -261,7 +263,7 @@ export default function HomeScreen() {
               style={[
                 styles.card,
                 {
-                  backgroundColor: avaliarAlerta(alertaTempRef.current, temperatura)
+                  backgroundColor: avaliarAlerta(alertaTemp, temperatura)
                     ? "#7f1d1d"
                     : "#7c3aed",
                 },
@@ -270,9 +272,9 @@ export default function HomeScreen() {
               <Text style={styles.cardIcone}>🌡️</Text>
               <Text style={styles.cardValor}>{temperatura}°</Text>
               <Text style={styles.cardLabel}>Temperatura</Text>
-              {alertaTempRef.current?.ativo && (
+              {alertaTemp?.ativo && (
                 <Text style={styles.cardLimite}>
-                  {descreverFaixa(alertaTempRef.current, "°C")}
+                  {descreverFaixa(alertaTemp, "°C")}
                 </Text>
               )}
             </View>
@@ -280,7 +282,7 @@ export default function HomeScreen() {
               style={[
                 styles.card,
                 {
-                  backgroundColor: avaliarAlerta(alertaUmidRef.current, umidade)
+                  backgroundColor: avaliarAlerta(alertaUmid, umidade)
                     ? "#0c1a2e"
                     : "#0369a1",
                 },
@@ -289,9 +291,9 @@ export default function HomeScreen() {
               <Text style={styles.cardIcone}>💧</Text>
               <Text style={styles.cardValor}>{umidade}%</Text>
               <Text style={styles.cardLabel}>Umidade</Text>
-              {alertaUmidRef.current?.ativo && (
+              {alertaUmid?.ativo && (
                 <Text style={styles.cardLimite}>
-                  {descreverFaixa(alertaUmidRef.current, "%")}
+                  {descreverFaixa(alertaUmid, "%")}
                 </Text>
               )}
             </View>

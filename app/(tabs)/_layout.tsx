@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
-import { Text } from "react-native";
+import { ColorValue, Text } from "react-native";
 
-function TabIcon({ label, color }: { label: string; color: string }) {
+function TabIcon({ label, color }: { label: string; color: ColorValue }) {
   const icons: Record<string, string> = {
     monitor: "🌡️",
     historico: "📊",
