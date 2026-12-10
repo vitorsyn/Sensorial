@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
@@ -12,6 +13,12 @@ import { LineChart } from "react-native-chart-kit";
 import { supabase } from "../../supabaseConfig";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
+// Quantas leituras buscar (limite padrão da API do Supabase) e quantos
+// pontos desenhar no gráfico, para ele continuar legível.
+const MAX_LEITURAS = 1000;
+const MAX_PONTOS_GRAFICO = 60;
+// Plano B caso o Realtime não esteja ligado: recarrega a cada 15 s
+const INTERVALO_ATUALIZACAO_MS = 15000;
 
 type Leitura = {
   id: number;
@@ -33,6 +40,22 @@ type Dispositivo = {
 
 type Periodo = "24h" | "7d" | "30d";
 
+function inicioDoPeriodo(periodo: Periodo): Date {
+  const agora = new Date();
+  const inicio = new Date(agora);
+  if (periodo === "24h") inicio.setHours(agora.getHours() - 24);
+  else if (periodo === "7d") inicio.setDate(agora.getDate() - 7);
+  else inicio.setDate(agora.getDate() - 30);
+  return inicio;
+}
+
+// Pega até "max" pontos espalhados igualmente, sempre incluindo o último
+function amostrar<T>(lista: T[], max: number): T[] {
+  if (lista.length <= max) return lista;
+  const passo = (lista.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => lista[Math.round(i * passo)]);
+}
+
 export default function HistoricoScreen() {
   const [periodo, setPeriodo] = useState<Periodo>("24h");
   const [leituras, setLeituras] = useState<Leitura[]>([]);
@@ -41,17 +64,7 @@ export default function HistoricoScreen() {
   const [sensor, setSensor] = useState<Sensor | null>(null);
   const [carregando, setCarregando] = useState(true);
 
-  // Busca dispositivos do usuário ao abrir
-  useEffect(() => {
-    buscarDispositivos();
-  }, []);
-
-  // Busca sensor e leituras quando muda dispositivo ou período
-  useEffect(() => {
-    if (dispAtivo) buscarSensorELeituras();
-  }, [dispAtivo, periodo]);
-
-  async function buscarDispositivos() {
+  const buscarDispositivos = useCallback(async () => {
     const { data } = await supabase
       .from("dispositivos")
       .select("id, nome")
@@ -60,65 +73,126 @@ export default function HistoricoScreen() {
 
     if (data && data.length > 0) {
       setDispositivos(data);
-      setDispAtivo(data[0]);
+      setDispAtivo((atual) => data.find((d) => d.id === atual?.id) ?? data[0]);
     } else {
       setCarregando(false);
     }
-  }
+  }, []);
 
-  async function buscarSensorELeituras() {
-    setCarregando(true);
+  // Busca o sensor ativo quando muda o dispositivo
+  useEffect(() => {
+    if (!dispAtivo) return;
+    let cancelado = false;
+    (async () => {
+      setCarregando(true);
+      const { data } = await supabase
+        .from("sensores")
+        .select("id, tipo, dispositivo_id")
+        .eq("dispositivo_id", dispAtivo.id)
+        .eq("ativo", true)
+        .limit(1)
+        .maybeSingle();
+      if (cancelado) return;
+      setSensor(data ?? null);
+      if (!data) {
+        setLeituras([]);
+        setCarregando(false);
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [dispAtivo]);
 
-    // Busca o sensor ativo do dispositivo
-    const { data: sensorData } = await supabase
-      .from("sensores")
-      .select("id, tipo, dispositivo_id")
-      .eq("dispositivo_id", dispAtivo!.id)
-      .eq("ativo", true)
-      .limit(1)
-      .single();
+  // Busca as leituras mais recentes do período (do mais novo para o mais
+  // antigo, depois inverte para o gráfico ficar em ordem cronológica)
+  const buscarLeituras = useCallback(
+    async (silencioso: boolean) => {
+      if (!sensor) return;
+      if (!silencioso) setCarregando(true);
+      const { data, error } = await supabase
+        .from("leituras")
+        .select("id, temperatura, umidade, criado_em")
+        .eq("sensor_id", sensor.id)
+        .gte("criado_em", inicioDoPeriodo(periodo).toISOString())
+        .order("criado_em", { ascending: false })
+        .limit(MAX_LEITURAS);
 
-    if (!sensorData) {
+      if (error) console.error("Erro ao buscar leituras:", error.message);
+      else setLeituras((data ?? []).reverse());
       setCarregando(false);
-      return;
-    }
-    setSensor(sensorData);
+    },
+    [sensor, periodo],
+  );
 
-    // Calcula data de início pelo período
-    const agora = new Date();
-    const inicio = new Date(agora);
-    if (periodo === "24h") inicio.setHours(agora.getHours() - 24);
-    else if (periodo === "7d") inicio.setDate(agora.getDate() - 7);
-    else inicio.setDate(agora.getDate() - 30);
+  // Carrega ao trocar sensor/período
+  useEffect(() => {
+    buscarLeituras(false);
+  }, [buscarLeituras]);
 
-    // Busca leituras do sensor no período
-    const { data: leiturasData } = await supabase
-      .from("leituras")
-      .select("id, temperatura, umidade, criado_em")
-      .eq("sensor_id", sensorData.id)
-      .gte("criado_em", inicio.toISOString())
-      .order("criado_em", { ascending: true })
-      .limit(60);
+  // Ao abrir ou voltar para esta aba: atualiza dispositivos e leituras, e enquanto
+  // a aba estiver aberta recarrega periodicamente (plano B do Realtime)
+  useFocusEffect(
+    useCallback(() => {
+      buscarDispositivos();
+      buscarLeituras(true);
+      const timer = setInterval(
+        () => buscarLeituras(true),
+        INTERVALO_ATUALIZACAO_MS,
+      );
+      return () => clearInterval(timer);
+    }, [buscarDispositivos, buscarLeituras]),
+  );
 
-    setLeituras(leiturasData || []);
-    setCarregando(false);
-  }
+  // Tempo real: cada leitura nova gravada pelo ESP32 entra no gráfico na hora
+  useEffect(() => {
+    if (!sensor) return;
+    const canal = supabase
+      .channel(`leituras-sensor-${sensor.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "leituras",
+          filter: `sensor_id=eq.${sensor.id}`,
+        },
+        (payload) => {
+          const nova = payload.new as Leitura;
+          setLeituras((atuais) => {
+            if (atuais.some((l) => l.id === nova.id)) return atuais;
+            const lista = [...atuais, nova];
+            return lista.length > MAX_LEITURAS
+              ? lista.slice(lista.length - MAX_LEITURAS)
+              : lista;
+          });
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(canal);
+    };
+  }, [sensor]);
 
-  // Monta labels para o gráfico
-  const labels = leituras.map((l) => {
+  // Pontos do gráfico (amostrados) e labels
+  const pontos = amostrar(leituras, MAX_PONTOS_GRAFICO);
+  const labels = pontos.map((l) => {
     const d = new Date(l.criado_em);
     if (periodo === "24h")
       return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
     return `${d.getDate()}/${d.getMonth() + 1}`;
   });
 
-  const step = Math.max(1, Math.floor(leituras.length / 6));
-  const labelsAmostrados = labels.filter(
-    (_, i) => i % step === 0 || i === labels.length - 1,
+  const step = Math.max(1, Math.floor(labels.length / 6));
+  const labelsAmostrados = labels.map((l, i) =>
+    i % step === 0 || i === labels.length - 1 ? l : "",
   );
 
+  // Estatísticas usam todas as leituras buscadas, não só os pontos do gráfico
   const temperaturas = leituras.map((l) => l.temperatura);
   const umidades = leituras.map((l) => l.umidade);
+  const tempGrafico = pontos.map((l) => l.temperatura);
+  const umidGrafico = pontos.map((l) => l.umidade);
 
   const tempMedia = leituras.length
     ? (temperaturas.reduce((a, b) => a + b, 0) / leituras.length).toFixed(1)
@@ -220,8 +294,8 @@ export default function HistoricoScreen() {
             data={{
               labels: labelsAmostrados,
               datasets: [
-                { data: temperaturas, color: () => "#a78bfa", strokeWidth: 2 },
-                { data: umidades, color: () => "#2dd4bf", strokeWidth: 2 },
+                { data: tempGrafico, color: () => "#a78bfa", strokeWidth: 2 },
+                { data: umidGrafico, color: () => "#2dd4bf", strokeWidth: 2 },
               ],
               legend: ["Temperatura (°C)", "Umidade (%)"],
             }}
@@ -292,7 +366,9 @@ export default function HistoricoScreen() {
       </View>
 
       <Text style={styles.totalLeituras}>
-        {leituras.length} leitura{leituras.length !== 1 ? "s" : ""} no período
+        {leituras.length >= MAX_LEITURAS
+          ? `Mostrando as ${MAX_LEITURAS} leituras mais recentes do período`
+          : `${leituras.length} leitura${leituras.length !== 1 ? "s" : ""} no período`}
       </Text>
     </ScrollView>
   );
