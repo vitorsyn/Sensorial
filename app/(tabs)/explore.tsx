@@ -79,21 +79,28 @@ export default function HistoricoScreen() {
     }
   }, []);
 
+  // Os efeitos abaixo dependem só dos IDs. Depender dos objetos criava um
+  // loop: cada busca gerava um objeto novo, que disparava outra busca, e a
+  // tela ficava em "Buscando dados..." para sempre.
+  const dispId = dispAtivo?.id ?? null;
+  const sensorId = sensor?.id ?? null;
+
   // Busca o sensor ativo quando muda o dispositivo
   useEffect(() => {
-    if (!dispAtivo) return;
+    if (dispId === null) return;
     let cancelado = false;
     (async () => {
-      setCarregando(true);
       const { data } = await supabase
         .from("sensores")
         .select("id, tipo, dispositivo_id")
-        .eq("dispositivo_id", dispAtivo.id)
+        .eq("dispositivo_id", dispId)
         .eq("ativo", true)
         .limit(1)
         .maybeSingle();
       if (cancelado) return;
-      setSensor(data ?? null);
+      setSensor((atual) =>
+        atual && data && atual.id === data.id ? atual : (data ?? null),
+      );
       if (!data) {
         setLeituras([]);
         setCarregando(false);
@@ -102,18 +109,18 @@ export default function HistoricoScreen() {
     return () => {
       cancelado = true;
     };
-  }, [dispAtivo]);
+  }, [dispId]);
 
   // Busca as leituras mais recentes do período (do mais novo para o mais
   // antigo, depois inverte para o gráfico ficar em ordem cronológica)
   const buscarLeituras = useCallback(
     async (silencioso: boolean) => {
-      if (!sensor) return;
+      if (sensorId === null) return;
       if (!silencioso) setCarregando(true);
       const { data, error } = await supabase
         .from("leituras")
         .select("id, temperatura, umidade, criado_em")
-        .eq("sensor_id", sensor.id)
+        .eq("sensor_id", sensorId)
         .gte("criado_em", inicioDoPeriodo(periodo).toISOString())
         .order("criado_em", { ascending: false })
         .limit(MAX_LEITURAS);
@@ -122,7 +129,7 @@ export default function HistoricoScreen() {
       else setLeituras((data ?? []).reverse());
       setCarregando(false);
     },
-    [sensor, periodo],
+    [sensorId, periodo],
   );
 
   // Carrega ao trocar sensor/período
@@ -130,32 +137,39 @@ export default function HistoricoScreen() {
     buscarLeituras(false);
   }, [buscarLeituras]);
 
-  // Ao abrir ou voltar para esta aba: atualiza dispositivos e leituras, e enquanto
-  // a aba estiver aberta recarrega periodicamente (plano B do Realtime)
+  // Ao abrir ou voltar para esta aba: atualiza a lista de dispositivos
   useFocusEffect(
     useCallback(() => {
       buscarDispositivos();
+    }, [buscarDispositivos]),
+  );
+
+  // Enquanto a aba estiver aberta, recarrega as leituras periodicamente
+  // (plano B caso o Realtime não esteja ligado)
+  useFocusEffect(
+    useCallback(() => {
+      if (sensorId === null) return;
       buscarLeituras(true);
       const timer = setInterval(
         () => buscarLeituras(true),
         INTERVALO_ATUALIZACAO_MS,
       );
       return () => clearInterval(timer);
-    }, [buscarDispositivos, buscarLeituras]),
+    }, [sensorId, buscarLeituras]),
   );
 
   // Tempo real: cada leitura nova gravada pelo ESP32 entra no gráfico na hora
   useEffect(() => {
-    if (!sensor) return;
+    if (sensorId === null) return;
     const canal = supabase
-      .channel(`leituras-sensor-${sensor.id}`)
+      .channel(`leituras-sensor-${sensorId}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
           table: "leituras",
-          filter: `sensor_id=eq.${sensor.id}`,
+          filter: `sensor_id=eq.${sensorId}`,
         },
         (payload) => {
           const nova = payload.new as Leitura;
@@ -172,7 +186,7 @@ export default function HistoricoScreen() {
     return () => {
       supabase.removeChannel(canal);
     };
-  }, [sensor]);
+  }, [sensorId]);
 
   // Pontos do gráfico (amostrados) e labels
   const pontos = amostrar(leituras, MAX_PONTOS_GRAFICO);
