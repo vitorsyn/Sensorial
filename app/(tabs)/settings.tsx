@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,6 +20,7 @@ import {
   useAlertas,
 } from "../../hooks/use-alertas";
 import { supabase } from "../../supabaseConfig";
+import { confirmar } from "../../utils/avisos";
 
 type Dispositivo = {
   id: number;
@@ -212,17 +212,10 @@ export default function SettingsScreen() {
   }
 
   async function handleLogout() {
-    Alert.alert("Sair", "Deseja encerrar sua sessão?", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Sair",
-        style: "destructive",
-        onPress: async () => {
-          await supabase.auth.signOut();
-          router.replace("/(auth)/login");
-        },
-      },
-    ]);
+    const sair = await confirmar("Sair", "Deseja encerrar sua sessão?", "Sair");
+    if (!sair) return;
+    await supabase.auth.signOut();
+    router.replace("/(auth)/login");
   }
 
   return (

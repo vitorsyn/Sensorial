@@ -1,7 +1,7 @@
 import { Session } from "@supabase/supabase-js";
 import { Stack, router, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { supabase } from "../supabaseConfig";
 
 export default function RootLayout() {
@@ -32,7 +32,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (carregando) return;
     const naAreaAuth = segments[0] === "(auth)";
-    const telaLiberadaLogado = (segments as string[])[1] === "adicionar-dispositivo";
+    const telaLiberadaLogado =
+      (segments as string[])[1] === "adicionar-dispositivo";
 
     if (!session && !naAreaAuth) {
       router.replace("/(auth)/login");
@@ -42,21 +43,35 @@ export default function RootLayout() {
   }, [session, carregando, segments]);
 
   return (
-    <View style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(tabs)" />
-      </Stack>
-      {carregando && (
-        <View style={styles.carregando}>
-          <ActivityIndicator size="large" color="#4CAF50" />
-        </View>
-      )}
+    <View style={styles.fundo}>
+      <View style={styles.app}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(tabs)" />
+        </Stack>
+        {carregando && (
+          <View style={styles.carregando}>
+            <ActivityIndicator size="large" color="#4CAF50" />
+          </View>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fundo: { flex: 1, backgroundColor: "#07070d" },
+  // No navegador (apresentação no PC) o app fica com largura de celular,
+  // centralizado, em vez de esticar pela tela toda.
+  app: {
+    flex: 1,
+    width: "100%",
+    ...(Platform.OS === "web" && {
+      maxWidth: 480,
+      alignSelf: "center",
+      overflow: "hidden",
+    }),
+  },
   carregando: {
     ...StyleSheet.absoluteFill,
     backgroundColor: "#0f0f1a",

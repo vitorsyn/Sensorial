@@ -2,7 +2,6 @@ import { Link, router } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -13,6 +12,7 @@ import {
     View,
 } from "react-native";
 import { supabase } from "../../supabaseConfig";
+import { avisar } from "../../utils/avisos";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -22,7 +22,7 @@ export default function LoginScreen() {
 
   async function handleLogin() {
     if (!email || !senha) {
-      Alert.alert("Atenção", "Preencha e-mail e senha.");
+      avisar("Atenção", "Preencha e-mail e senha.");
       return;
     }
 
@@ -34,7 +34,7 @@ export default function LoginScreen() {
     setCarregando(false);
 
     if (error) {
-      Alert.alert("Erro ao entrar", "E-mail ou senha incorretos.");
+      avisar("Erro ao entrar", "E-mail ou senha incorretos.");
     }
     // Redirecionamento feito automaticamente pelo _layout via onAuthStateChange
   }

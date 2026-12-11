@@ -2,17 +2,18 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { LineChart } from "react-native-chart-kit";
 import { supabase } from "../../supabaseConfig";
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
+// Largura máxima do app no navegador (mesma do app/_layout.tsx)
+const LARGURA_MAXIMA = 480;
 // Quantas leituras buscar (limite padrão da API do Supabase) e quantos
 // pontos desenhar no gráfico, para ele continuar legível.
 const MAX_LEITURAS = 1000;
@@ -63,6 +64,8 @@ export default function HistoricoScreen() {
   const [dispAtivo, setDispAtivo] = useState<Dispositivo | null>(null);
   const [sensor, setSensor] = useState<Sensor | null>(null);
   const [carregando, setCarregando] = useState(true);
+  const { width: larguraTela } = useWindowDimensions();
+  const larguraGrafico = Math.min(larguraTela, LARGURA_MAXIMA) - 48;
 
   const buscarDispositivos = useCallback(async () => {
     const { data } = await supabase
@@ -313,7 +316,7 @@ export default function HistoricoScreen() {
               ],
               legend: ["Temperatura (°C)", "Umidade (%)"],
             }}
-            width={SCREEN_WIDTH - 48}
+            width={larguraGrafico}
             height={220}
             chartConfig={{
               backgroundColor: "#1e1e2e",
@@ -450,7 +453,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#1e1e2e",
     borderRadius: 12,
     padding: 16,
-    width: (SCREEN_WIDTH - 60) / 2,
+    flexGrow: 1,
+    flexBasis: "40%",
   },
   statLabel: { color: "#94a3b8", fontSize: 13, marginBottom: 8 },
   statValor: { color: "#ffffff", fontSize: 24, fontWeight: "bold" },

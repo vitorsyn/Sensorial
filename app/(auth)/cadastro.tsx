@@ -2,7 +2,6 @@ import { Link, router } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -13,6 +12,7 @@ import {
     View,
 } from "react-native";
 import { supabase } from "../../supabaseConfig";
+import { avisar } from "../../utils/avisos";
 
 export default function CadastroScreen() {
   const [nome, setNome] = useState("");
@@ -25,15 +25,15 @@ export default function CadastroScreen() {
 
   async function handleCadastro() {
     if (!nome || !email || !senha || !confirmar) {
-      Alert.alert("Atenção", "Preencha todos os campos.");
+      avisar("Atenção", "Preencha todos os campos.");
       return;
     }
     if (senha !== confirmar) {
-      Alert.alert("Atenção", "As senhas não coincidem.");
+      avisar("Atenção", "As senhas não coincidem.");
       return;
     }
     if (senha.length < 6) {
-      Alert.alert("Atenção", "A senha deve ter pelo menos 6 caracteres.");
+      avisar("Atenção", "A senha deve ter pelo menos 6 caracteres.");
       return;
     }
 
@@ -46,7 +46,7 @@ export default function CadastroScreen() {
     setCarregando(false);
 
     if (error) {
-      Alert.alert("Erro no cadastro", error.message);
+      avisar("Erro no cadastro", error.message);
     } else {
       router.replace("/(auth)/confirmacao-email");
     }

@@ -22,7 +22,7 @@
       "package": "com.vitorsyn.sensorial"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

@@ -2,7 +2,6 @@ import { Link, router } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -12,6 +11,7 @@ import {
     TouchableOpacity
 } from "react-native";
 import { supabase } from "../../supabaseConfig";
+import { avisar } from "../../utils/avisos";
 
 export default function RecuperarSenhaScreen() {
   const [email, setEmail] = useState("");
@@ -19,7 +19,7 @@ export default function RecuperarSenhaScreen() {
 
   async function handleRecuperar() {
     if (!email) {
-      Alert.alert("Atenção", "Digite seu e-mail.");
+      avisar("Atenção", "Digite seu e-mail.");
       return;
     }
 
@@ -28,7 +28,7 @@ export default function RecuperarSenhaScreen() {
     setCarregando(false);
 
     if (error) {
-      Alert.alert("Erro", error.message);
+      avisar("Erro", error.message);
     } else {
       router.replace("/(auth)/confirmacao-email");
     }

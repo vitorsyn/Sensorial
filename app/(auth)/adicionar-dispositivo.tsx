@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -13,6 +12,7 @@ import {
     View,
 } from "react-native";
 import { supabase } from "../../supabaseConfig";
+import { avisar } from "../../utils/avisos";
 
 export default function AdicionarDispositivoScreen() {
   const [token, setToken] = useState("");
@@ -21,11 +21,11 @@ export default function AdicionarDispositivoScreen() {
 
   async function handleVincular() {
     if (!token.trim()) {
-      Alert.alert("Atenção", "Digite o código do dispositivo.");
+      avisar("Atenção", "Digite o código do dispositivo.");
       return;
     }
     if (!nome.trim()) {
-      Alert.alert("Atenção", "Digite um nome para identificar o dispositivo.");
+      avisar("Atenção", "Digite um nome para identificar o dispositivo.");
       return;
     }
 
@@ -37,19 +37,19 @@ export default function AdicionarDispositivoScreen() {
     setCarregando(false);
 
     if (error) {
-      Alert.alert("Erro", error.message);
+      avisar("Erro", error.message);
       return;
     }
 
     if (data?.erro) {
-      Alert.alert("Não foi possível vincular", data.erro);
+      avisar("Não foi possível vincular", data.erro);
       return;
     }
 
-    Alert.alert(
+    avisar(
       "Dispositivo vinculado! ✅",
       `"${nome}" foi adicionado à sua conta com sucesso.`,
-      [{ text: "OK", onPress: () => router.replace("/(tabs)") }],
+      () => router.replace("/(tabs)"),
     );
   }
 
