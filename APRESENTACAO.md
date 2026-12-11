@@ -8,8 +8,9 @@ No navegador ele aparece com largura de celular, centralizado na tela.
 Precisa de Node.js 18+ instalado no PC da apresentação.
 
 ```bash
-git clone https://github.com/vitorsyn/sensorial.git
+git clone -b apresentacao-web-snack https://github.com/vitorsyn/sensorial.git
 cd sensorial
+# (se já tiver o repositório: git fetch && git checkout apresentacao-web-snack)
 npm install
 npx expo start --web -c
 ```
