@@ -1,7 +1,7 @@
 // Entrada usada SÓ no Expo Snack. O Snack não suporta o require.context
 // que o Expo Router usa para achar as telas, então listamos as rotas na mão.
 // No celular / `npx expo start` o app continua usando "expo-router/entry".
-import { ExpoRoot } from "expo-router";
+import { ExpoRoot, Redirect } from "expo-router";
 
 import * as RootLayout from "./app/_layout";
 import * as AuthLayout from "./app/(auth)/_layout";
@@ -15,7 +15,15 @@ import * as Historico from "./app/(tabs)/explore";
 import * as Monitor from "./app/(tabs)/index";
 import * as Configuracoes from "./app/(tabs)/settings";
 
+// A prévia web do Snack abre em ".../index.html?initialUrl=...", um caminho
+// que não existe no app. Qualquer rota desconhecida vai para o login; se
+// já houver sessão, o app/_layout.tsx leva direto para o Monitor.
+function RotaNaoEncontrada() {
+  return <Redirect href="/(auth)/login" />;
+}
+
 const rotas = {
+  "./+not-found.tsx": { default: RotaNaoEncontrada },
   "./_layout.tsx": RootLayout,
   "./(auth)/_layout.tsx": AuthLayout,
   "./(auth)/adicionar-dispositivo.tsx": AdicionarDispositivo,
