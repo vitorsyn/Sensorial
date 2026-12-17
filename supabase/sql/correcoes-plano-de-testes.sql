@@ -53,9 +53,16 @@ end $$;
 -- 3) Quem vê o quê (erro 12) ──────────────────────────────────
 --    Remove TODAS as regras antigas dessas três tabelas. Alguma delas
 --    deixava qualquer conta ver o dispositivo de todo mundo.
+--    IMPORTANTE: no banco real o RLS estava DESLIGADO nessas tabelas (e em
+--    usuarios). As regras existiam, mas não valiam: por isso toda conta via
+--    o dispositivo de todo mundo.
 alter table public.dispositivos enable row level security;
 alter table public.sensores     enable row level security;
 alter table public.leituras     enable row level security;
+-- usuarios: cada um vê o próprio cadastro; admin vê todos (regras
+-- "usuario_proprio" e "usuarios_admin_select" já existem). O cadastro
+-- continua funcionando porque handle_new_user é security definer.
+alter table public.usuarios     enable row level security;
 
 do $$
 declare r record;
@@ -161,11 +168,9 @@ begin
 
   -- Garante um sensor ativo (DHT22) para o histórico e os alertas
   if not exists (select 1 from public.sensores where dispositivo_id = v_id) then
-    begin
-      insert into public.sensores (dispositivo_id, tipo, ativo) values (v_id, 'DHT22', true);
-    exception when others then
-      insert into public.sensores (dispositivo_id, ativo) values (v_id, true);
-    end;
+    -- DHT22 no pino 15, igual ao firmware (pino é obrigatório na tabela)
+    insert into public.sensores (dispositivo_id, tipo, pino, ativo)
+    values (v_id, 'DHT22', 15, true);
   else
     update public.sensores set ativo = true
      where dispositivo_id = v_id
