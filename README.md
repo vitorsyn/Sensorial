@@ -32,6 +32,10 @@ React Native App ──► Supabase (histórico + alertas)
 - Notificações push nativas (Android)
 - Cadastro e autenticação de usuários via Supabase Auth
 - Suporte a múltiplos dispositivos por conta
+- Níveis de usuário (Administrador, Operador, Visualizador) com permissões aplicadas no app e no banco
+- Painel com resumo das últimas 24h, sensação térmica, ponto de orvalho e status de cada leitura
+- Níveis de controle das leituras: Normal, Atenção, Crítico e Sem alerta
+- Registro de ações (auditoria) visível para administradores
 
 ---
 
@@ -121,6 +125,34 @@ eas build --platform android --profile preview
 | `sensores` | Sensores físicos por dispositivo |
 | `leituras` | Histórico de temperatura e umidade |
 | `alertas` | Eventos de alerta com timestamp |
+| `permissoes_perfil` | Matriz explícita: o que cada nível pode fazer |
+| `registro_acoes` | Auditoria (níveis alterados, alertas, dispositivos) |
+
+### Níveis de usuário
+
+| Permissão | Administrador | Operador | Visualizador |
+|-----------|:---:|:---:|:---:|
+| Ver painel e histórico | ✓ | ✓ | ✓ |
+| Ver dispositivos de todos os usuários | ✓ | — | ✓ |
+| Vincular e alterar dispositivos | ✓ | ✓ | — |
+| Ligar alertas e definir faixas | ✓ | ✓ | — |
+| Alterar o nível de outros usuários | ✓ | — | — |
+| Ver o registro de ações | ✓ | — | — |
+
+Para ativar, rode `supabase/sql/niveis-de-acesso.sql` no SQL Editor e defina o
+primeiro administrador com
+`update public.usuarios set perfil = 'admin' where email = '...';`.
+Novos cadastros entram como Operador. A matriz do app fica em
+`constants/permissoes.ts` e precisa bater com a do SQL.
+
+### Níveis de controle das leituras
+
+| Nível | Quando |
+|-------|--------|
+| Normal | Dentro da faixa configurada |
+| Atenção | A menos de 2 °C ou 5 % do limite da faixa |
+| Crítico | Fora da faixa (dispara a notificação) |
+| Sem alerta | Alerta desligado para aquela medida |
 
 ---
 

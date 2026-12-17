@@ -20,6 +20,8 @@ import {
   TipoAlerta,
   useAlertas,
 } from "../../hooks/use-alertas";
+import { usePerfil } from "../../hooks/use-perfil";
+import { PERFIS, PERMISSOES } from "../../constants/permissoes";
 import { supabase } from "../../supabaseConfig";
 
 type Dispositivo = {
@@ -165,28 +167,18 @@ export default function SettingsScreen() {
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
   const [sensorId, setSensorId] = useState<number | null>(null);
   const [dispAtivo, setDispAtivo] = useState<Dispositivo | null>(null);
-  const [usuario, setUsuario] = useState<{ nome: string; email: string } | null>(null);
+  const { perfil, nome, email, pode, semNiveisNoBanco } = usePerfil();
+  const infoPerfil = PERFIS[perfil];
 
   const { alertaTemp, alertaUmid, toggleAlerta, salvarFaixa } =
     useAlertas(sensorId);
 
+  // Recarrega quando o nível muda (admin/visualizador veem mais dispositivos)
   useEffect(() => {
     buscarDados();
-  }, []);
+  }, [perfil]);
 
   async function buscarDados() {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      const { data } = await supabase
-        .from("usuarios")
-        .select("nome, email")
-        .eq("id", user.id)
-        .single();
-      if (data) setUsuario(data);
-    }
-
     const { data: devs } = await supabase
       .from("dispositivos")
       .select("id, nome, localizacao, token_mqtt, ativo")
@@ -239,25 +231,71 @@ export default function SettingsScreen() {
         <Text style={styles.subtitulo}>Personalize o comportamento do app</Text>
 
         {/* Perfil */}
-        {usuario && (
-          <>
-            <Text style={styles.secaoTitulo}>PERFIL</Text>
-            <View style={styles.secao}>
-              <View style={styles.linha}>
-                <Text style={styles.linhaTexto}>Nome</Text>
-                <Text style={styles.linhaValor}>{usuario.nome}</Text>
-              </View>
-              <View style={styles.separador} />
-              <View style={styles.linha}>
-                <Text style={styles.linhaTexto}>E-mail</Text>
-                <Text style={styles.linhaValor}>{usuario.email}</Text>
-              </View>
+        <Text style={styles.secaoTitulo}>PERFIL</Text>
+        <View style={styles.secao}>
+          <View style={styles.linha}>
+            <Text style={styles.linhaTexto}>Nome</Text>
+            <Text style={styles.linhaValor}>{nome ?? "—"}</Text>
+          </View>
+          <View style={styles.separador} />
+          <View style={styles.linha}>
+            <Text style={styles.linhaTexto}>E-mail</Text>
+            <Text style={styles.linhaValor}>{email ?? "—"}</Text>
+          </View>
+          <View style={styles.separador} />
+          <View style={styles.linha}>
+            <Text style={styles.linhaTexto}>Nível de acesso</Text>
+            <View style={[styles.badgePerfil, { borderColor: infoPerfil.cor }]}>
+              <Text style={[styles.badgePerfilTexto, { color: infoPerfil.cor }]}>
+                Nível {infoPerfil.nivel} · {infoPerfil.nome}
+              </Text>
             </View>
-          </>
-        )}
+          </View>
+        </View>
+
+        {/* O que este nível pode fazer (explícito) */}
+        <Text style={styles.secaoTitulo}>PERMISSÕES DO SEU NÍVEL</Text>
+        <View style={styles.secao}>
+          <Text style={styles.linhaSubTexto}>{infoPerfil.descricao}</Text>
+          {semNiveisNoBanco && (
+            <Text style={styles.avisoTexto}>
+              Os níveis ainda não foram ativados no banco
+              (supabase/sql/niveis-de-acesso.sql). Todos estão como Operador.
+            </Text>
+          )}
+          <View style={styles.separador} />
+          {PERMISSOES.map((p) => {
+            const ok = pode(p.chave);
+            return (
+              <View key={p.chave} style={styles.permLinha}>
+                <Text style={[styles.permIcone, { color: ok ? "#4ade80" : "#f87171" }]}>
+                  {ok ? "✓" : "✕"}
+                </Text>
+                <Text style={[styles.permTexto, !ok && styles.permTextoNegado]}>
+                  {p.descricao}
+                </Text>
+              </View>
+            );
+          })}
+          {pode("gerenciar_usuarios") && (
+            <>
+              <View style={styles.separador} />
+              <TouchableOpacity
+                style={styles.botaoAdicionar}
+                onPress={() => router.push("/usuarios")}
+              >
+                <Text style={[styles.botaoAdicionarTexto, { color: "#f59e0b" }]}>
+                  Gerenciar usuários e níveis →
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
 
         {/* Dispositivos */}
-        <Text style={styles.secaoTitulo}>MEUS DISPOSITIVOS</Text>
+        <Text style={styles.secaoTitulo}>
+          {pode("ver_todos_dispositivos") ? "DISPOSITIVOS (TODOS)" : "MEUS DISPOSITIVOS"}
+        </Text>
         <View style={styles.secao}>
           {dispositivos.length === 0 ? (
             <Text style={styles.vazio}>Nenhum dispositivo vinculado ainda.</Text>
@@ -283,18 +321,28 @@ export default function SettingsScreen() {
               </View>
             ))
           )}
-          <View style={dispositivos.length > 0 ? styles.separador : undefined} />
-          <TouchableOpacity
-            style={styles.botaoAdicionar}
-            onPress={() => router.push("/(auth)/adicionar-dispositivo")}
-          >
-            <Text style={styles.botaoAdicionarTexto}>+ Adicionar dispositivo</Text>
-          </TouchableOpacity>
+          {pode("gerenciar_dispositivos") && (
+            <>
+              <View style={dispositivos.length > 0 ? styles.separador : undefined} />
+              <TouchableOpacity
+                style={styles.botaoAdicionar}
+                onPress={() => router.push("/(auth)/adicionar-dispositivo")}
+              >
+                <Text style={styles.botaoAdicionarTexto}>+ Adicionar dispositivo</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         {/* Alertas */}
         <Text style={styles.secaoTitulo}>ALERTAS</Text>
-        {!sensorId ? (
+        {!pode("configurar_alertas") ? (
+          <View style={styles.secao}>
+            <Text style={styles.vazio}>
+              🔒 Seu nível ({infoPerfil.nome}) não permite configurar alertas.
+            </Text>
+          </View>
+        ) : !sensorId ? (
           <View style={styles.secao}>
             <Text style={styles.vazio}>
               Vincule um dispositivo para configurar alertas.
@@ -452,6 +500,18 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     fontSize: 14,
   },
+  badgePerfil: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  badgePerfilTexto: { fontSize: 12, fontWeight: "bold" },
+  avisoTexto: { color: "#fbbf24", fontSize: 12, marginTop: 6 },
+  permLinha: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
+  permIcone: { fontSize: 15, fontWeight: "bold", width: 16, textAlign: "center" },
+  permTexto: { color: "#fff", fontSize: 14, flex: 1 },
+  permTextoNegado: { color: "#475569", textDecorationLine: "line-through" },
   botaoLogout: {
     backgroundColor: "#1e1e2e",
     borderRadius: 10,

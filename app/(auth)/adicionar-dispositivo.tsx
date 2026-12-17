@@ -12,12 +12,15 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { PERFIS } from "../../constants/permissoes";
+import { usePerfil } from "../../hooks/use-perfil";
 import { supabase } from "../../supabaseConfig";
 
 export default function AdicionarDispositivoScreen() {
   const [token, setToken] = useState("");
   const [nome, setNome] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const { perfil, pode, carregando: carregandoPerfil } = usePerfil();
 
   async function handleVincular() {
     if (!token.trim()) {
@@ -50,6 +53,21 @@ export default function AdicionarDispositivoScreen() {
       "Dispositivo vinculado! ✅",
       `"${nome}" foi adicionado à sua conta com sucesso.`,
       [{ text: "OK", onPress: () => router.replace("/(tabs)") }],
+    );
+  }
+
+  if (!carregandoPerfil && !pode("gerenciar_dispositivos")) {
+    return (
+      <View style={[styles.container, styles.scroll]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.voltarBtn}>
+          <Text style={styles.voltarTexto}>← Voltar</Text>
+        </TouchableOpacity>
+        <Text style={styles.titulo}>🔒 Acesso restrito</Text>
+        <Text style={styles.subtitulo}>
+          Seu nível ({PERFIS[perfil].nome}) não permite vincular dispositivos.
+          Peça a um administrador para alterar seu nível de acesso.
+        </Text>
+      </View>
     );
   }
 
