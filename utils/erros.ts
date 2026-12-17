@@ -18,6 +18,10 @@ export function ehErroDeRede(erro: ErroQualquer | unknown): boolean {
   if (!erro) return false;
   const e = erro as ErroQualquer;
   const texto = `${e?.name ?? ""} ${e?.message ?? ""}`.toLowerCase();
+  // O Supabase também usa AuthRetryableFetchError para erro 5xx do
+  // servidor (ex.: falha no envio do e-mail). Só é falta de internet
+  // quando nem houve resposta (status 0).
+  if (e?.name === "AuthRetryableFetchError" && (e.status ?? 0) > 0) return false;
   return (
     e?.name === "AuthRetryableFetchError" ||
     texto.includes("network request failed") ||
@@ -39,6 +43,11 @@ export function mensagemErroAuth(erro: ErroQualquer | unknown): string {
   const codigo = e?.code ?? "";
   const texto = (e?.message ?? "").toLowerCase();
 
+  if ((e?.status ?? 0) >= 500 || codigo === "unexpected_failure") {
+    if (texto.includes("sending") || texto.includes("email"))
+      return "Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.";
+    return "O servidor está com problema no momento. Tente novamente em alguns minutos.";
+  }
   if (codigo === "invalid_credentials" || texto.includes("invalid login credentials"))
     return "E-mail ou senha incorretos.";
   if (codigo === "email_not_confirmed" || texto.includes("email not confirmed"))
