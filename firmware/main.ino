@@ -22,9 +22,11 @@ const char* mqttToken     = "a3f9b2c1";
 const char* mqttTopic     = "sensorial/a3f9b2c1/dados";
 
 // ─── Supabase ──────────────────────────────────────────────
-const char* supabaseUrl     = "https://qozunzeqgabopccpsyna.supabase.co/rest/v1/leituras";
+// Grava pelo código do dispositivo (função registrar_leitura no banco).
+// Assim cada simulador/ESP32 cai no histórico da conta que o vinculou,
+// sem precisar de um sensor_id fixo aqui.
+const char* supabaseUrl     = "https://qozunzeqgabopccpsyna.supabase.co/rest/v1/rpc/registrar_leitura";
 const char* supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFvenVuemVxZ2Fib3BjY3BzeW5hIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcwMTA5MjMsImV4cCI6MjEwMjU4NjkyM30.hqN2LzrOzj9yvTo_NN--DcjCjdLCvduemepwvgXLa04";
-const int   sensorId        = 1;
 
 WiFiClientSecure espClient;
 PubSubClient client(espClient);
@@ -69,16 +71,16 @@ void salvarNoSupabase(float temperatura, float umidade) {
   http.addHeader("Prefer", "return=minimal");
 
   StaticJsonDocument<128> doc;
-  doc["sensor_id"]   = sensorId;
-  doc["temperatura"] = temperatura;
-  doc["umidade"]     = umidade;
+  doc["p_token"]       = mqttToken;
+  doc["p_temperatura"] = temperatura;
+  doc["p_umidade"]     = umidade;
 
-  char body[128];
+  char body[192];
   serializeJson(doc, body);
 
   int httpCode = http.POST(body);
 
-  if (httpCode == 201) {
+  if (httpCode == 200 || httpCode == 201 || httpCode == 204) {
     Serial.println("Supabase: leitura salva!");
   } else {
     Serial.println("Supabase erro: " + String(httpCode));

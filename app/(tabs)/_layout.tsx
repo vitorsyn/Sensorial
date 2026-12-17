@@ -7,7 +7,25 @@ function TabIcon({ label, color }: { label: string; color: ColorValue }) {
     historico: "📊",
     configuracoes: "⚙️",
   };
-  return <Text style={{ fontSize: 20, color }}>{icons[label]}</Text>;
+  return (
+    <Text style={{ fontSize: 20, color }} maxFontSizeMultiplier={1.3}>
+      {icons[label]}
+    </Text>
+  );
+}
+
+// Com a fonte do Android no máximo, "Configurações" não cabia na aba
+function TabLabel({ children, color }: { children: string; color: ColorValue }) {
+  return (
+    <Text
+      style={{ fontSize: 11, color, textAlign: "center" }}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      maxFontSizeMultiplier={1.3}
+    >
+      {children}
+    </Text>
+  );
 }
 
 export default function TabLayout() {
@@ -21,6 +39,7 @@ export default function TabLayout() {
         },
         tabBarActiveTintColor: "#a78bfa",
         tabBarInactiveTintColor: "#475569",
+        tabBarLabel: ({ children, color }) => <TabLabel color={color}>{children}</TabLabel>,
       }}
     >
       <Tabs.Screen
