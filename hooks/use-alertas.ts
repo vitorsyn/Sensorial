@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabaseConfig";
+import { mensagemErroBanco } from "../utils/erros";
 
 export type TipoAlerta = "temperatura" | "umidade";
 export type EstadoAlerta = "alto" | "baixo";
@@ -39,6 +40,40 @@ export function avaliarAlerta(
   if (valor > limiteMax(alerta)) return "alto";
   if (alerta.valor_min !== null && valor < alerta.valor_min) return "baixo";
   return null;
+}
+
+// ─── Níveis de controle das leituras ───────────────────────────
+// Normal: dentro da faixa, com folga · Atenção: perto do limite
+// Crítico: fora da faixa (dispara notificação) · Sem alerta: faixa desligada
+export type NivelLeitura = "normal" | "atencao" | "critico" | "sem_alerta";
+
+// Quão perto do limite já conta como "atenção"
+export const MARGEM_ATENCAO: Record<TipoAlerta, number> = {
+  temperatura: 2, // °C
+  umidade: 5, // %
+};
+
+export const NIVEIS_LEITURA: Record<
+  NivelLeitura,
+  { nome: string; cor: string; descricao: string }
+> = {
+  normal: { nome: "Normal", cor: "#16a34a", descricao: "Dentro da faixa configurada" },
+  atencao: { nome: "Atenção", cor: "#d97706", descricao: "Perto do limite da faixa" },
+  critico: { nome: "Crítico", cor: "#dc2626", descricao: "Fora da faixa — notificação enviada" },
+  sem_alerta: { nome: "Sem alerta", cor: "#475569", descricao: "Alerta desligado para esta medida" },
+};
+
+export function nivelDaLeitura(
+  tipo: TipoAlerta,
+  alerta: Alerta | null,
+  valor: number | null,
+): NivelLeitura {
+  if (!alerta?.ativo || valor === null) return "sem_alerta";
+  if (avaliarAlerta(alerta, valor)) return "critico";
+  const margem = MARGEM_ATENCAO[tipo];
+  if (valor >= limiteMax(alerta) - margem) return "atencao";
+  if (alerta.valor_min !== null && valor <= alerta.valor_min + margem) return "atencao";
+  return "normal";
 }
 
 export function descreverFaixa(alerta: Alerta, unidade: string): string {
@@ -149,7 +184,7 @@ export function useAlertas(sensorId: number | null) {
         .single();
       if (error || !data) {
         console.error("Erro ao criar alerta:", error?.message);
-        return { ok: false, erro: error?.message ?? "Não foi possível criar o alerta." };
+        return { ok: false, erro: error ? mensagemErroBanco(error) : "Não foi possível criar o alerta." };
       }
       setter(data);
       return { ok: true };
@@ -163,7 +198,7 @@ export function useAlertas(sensorId: number | null) {
       .single();
     if (error || !data) {
       console.error("Erro ao alternar alerta:", error?.message);
-      return { ok: false, erro: error?.message ?? "Não foi possível atualizar o alerta." };
+      return { ok: false, erro: error ? mensagemErroBanco(error) : "Não foi possível atualizar o alerta." };
     }
     setter(data);
     return { ok: true };
@@ -190,7 +225,7 @@ export function useAlertas(sensorId: number | null) {
       .single();
     if (error || !data) {
       console.error("Erro ao salvar faixa:", error?.message);
-      return { ok: false, erro: error?.message ?? "Não foi possível salvar a faixa." };
+      return { ok: false, erro: error ? mensagemErroBanco(error) : "Não foi possível salvar a faixa." };
     }
     setter(data);
     return { ok: true };

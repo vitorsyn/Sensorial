@@ -9,11 +9,14 @@ import * as AdicionarDispositivo from "./app/(auth)/adicionar-dispositivo";
 import * as Cadastro from "./app/(auth)/cadastro";
 import * as ConfirmacaoEmail from "./app/(auth)/confirmacao-email";
 import * as Login from "./app/(auth)/login";
+import * as NovaSenha from "./app/(auth)/nova-senha";
 import * as RecuperarSenha from "./app/(auth)/recuperar-senha";
 import * as TabsLayout from "./app/(tabs)/_layout";
 import * as Historico from "./app/(tabs)/explore";
 import * as Monitor from "./app/(tabs)/index";
 import * as Configuracoes from "./app/(tabs)/settings";
+import * as AuthCallback from "./app/auth-callback";
+import * as Usuarios from "./app/usuarios";
 
 // A prévia web do Snack abre em ".../index.html?initialUrl=...", um caminho
 // que não existe no app. Qualquer rota desconhecida vai para o login; se
@@ -30,11 +33,14 @@ const rotas = {
   "./(auth)/cadastro.tsx": Cadastro,
   "./(auth)/confirmacao-email.tsx": ConfirmacaoEmail,
   "./(auth)/login.tsx": Login,
+  "./(auth)/nova-senha.tsx": NovaSenha,
   "./(auth)/recuperar-senha.tsx": RecuperarSenha,
   "./(tabs)/_layout.tsx": TabsLayout,
   "./(tabs)/explore.tsx": Historico,
   "./(tabs)/index.tsx": Monitor,
   "./(tabs)/settings.tsx": Configuracoes,
+  "./auth-callback.tsx": AuthCallback,
+  "./usuarios.tsx": Usuarios,
 };
 
 function contexto(chave) {

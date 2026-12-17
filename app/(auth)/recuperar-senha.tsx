@@ -1,4 +1,4 @@
-import { Link, router } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
@@ -10,27 +10,70 @@ import {
     TextInput,
     TouchableOpacity
 } from "react-native";
+import { Alert } from "../../utils/avisos";
 import { supabase } from "../../supabaseConfig";
-import { avisar } from "../../utils/avisos";
+import { urlDeRetorno } from "../../utils/auth-links";
+import { comTempoLimite, mensagemErroAuth } from "../../utils/erros";
 
 export default function RecuperarSenhaScreen() {
-  const [email, setEmail] = useState("");
+  const params = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(params.email ?? "");
   const [carregando, setCarregando] = useState(false);
 
   async function handleRecuperar() {
     if (!email) {
-      avisar("Atenção", "Digite seu e-mail.");
+      Alert.alert("Atenção", "Digite seu e-mail.");
+      return;
+    }
+
+    const emailLimpo = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpo)) {
+      Alert.alert("Atenção", "Digite um e-mail válido.");
       return;
     }
 
     setCarregando(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
-    setCarregando(false);
+    try {
+      // O Supabase responde "ok" mesmo para e-mail sem conta. A função
+      // email_cadastrado (supabase/sql/correcoes-plano-de-testes.sql) avisa
+      // antes se não existe conta com esse e-mail.
+      const existe = await comTempoLimite(
+        supabase.rpc("email_cadastrado", { p_email: emailLimpo }),
+      );
+      if (existe.error && !["PGRST202", "42883"].includes(existe.error.code)) {
+        throw existe.error;
+      }
+      if (!existe.error && existe.data === false) {
+        Alert.alert(
+          "E-mail não encontrado",
+          "Não existe conta no Sensorial com este e-mail. Confira se digitou corretamente ou crie uma conta.",
+          [
+            { text: "OK", style: "cancel" },
+            { text: "Criar conta", onPress: () => router.replace("/(auth)/cadastro") },
+          ],
+        );
+        return;
+      }
 
-    if (error) {
-      avisar("Erro", error.message);
-    } else {
-      router.replace("/(auth)/confirmacao-email");
+      const { error } = await comTempoLimite(
+        supabase.auth.resetPasswordForEmail(emailLimpo, {
+          // Link do e-mail volta para o app (antes ia para o localhost)
+          redirectTo: urlDeRetorno(),
+        }),
+      );
+      if (error) {
+        Alert.alert("Não foi possível enviar", mensagemErroAuth(error));
+        return;
+      }
+
+      router.replace({
+        pathname: "/(auth)/confirmacao-email",
+        params: { tipo: "recuperacao", email: emailLimpo },
+      });
+    } catch (e) {
+      Alert.alert("Não foi possível enviar", mensagemErroAuth(e));
+    } finally {
+      setCarregando(false);
     }
   }
 
@@ -43,7 +86,7 @@ export default function RecuperarSenhaScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.titulo}>Sensorial</Text>
+        <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
         <Text style={styles.subtitulo}>
           Digite seu e-mail para recuperar sua senha
         </Text>
