@@ -2,6 +2,7 @@ import { Session } from "@supabase/supabase-js";
 import { Stack, router, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { PerfilProvider } from "../hooks/use-perfil";
 import { supabase } from "../supabaseConfig";
 
 export default function RootLayout() {
@@ -42,10 +43,12 @@ export default function RootLayout() {
   }, [session, carregando, segments]);
 
   return (
+    <PerfilProvider userId={session?.user.id ?? null}>
     <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="usuarios" />
       </Stack>
       {carregando && (
         <View style={styles.carregando}>
@@ -53,6 +56,7 @@ export default function RootLayout() {
         </View>
       )}
     </View>
+    </PerfilProvider>
   );
 }
 
