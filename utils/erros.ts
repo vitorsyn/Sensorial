@@ -9,6 +9,9 @@ type ErroQualquer = {
   status?: number;
 } | null | undefined;
 
+export const MSG_DEMOROU =
+  "O servidor demorou demais para responder. Tente de novo em instantes.";
+
 export const MSG_SEM_INTERNET =
   "Sem conexão com a internet. Verifique o Wi-Fi ou os dados móveis e tente de novo.";
 
@@ -28,20 +31,26 @@ export function ehErroDeRede(erro: ErroQualquer | unknown): boolean {
     texto.includes("failed to fetch") ||
     texto.includes("network error") ||
     texto.includes("networkerror") ||
-    texto.includes("load failed") ||
-    texto.includes("timeout") ||
-    texto.includes("aborted")
+    texto.includes("load failed")
   );
+}
+
+// Nosso limite de tempo (comTempoLimite) estourou: o servidor respondeu
+// devagar (ex.: envio de e-mail lento), não é necessariamente falta de rede
+export function ehTempoEsgotado(erro: unknown): boolean {
+  return erro instanceof Error && erro.message === "timeout";
 }
 
 // Erros do Supabase Auth (login, cadastro, recuperação de senha)
 export function mensagemErroAuth(erro: ErroQualquer | unknown): string {
   if (!erro) return MSG_GENERICA;
+  if (ehTempoEsgotado(erro)) return MSG_DEMOROU;
   if (ehErroDeRede(erro)) return MSG_SEM_INTERNET;
 
   const e = erro as ErroQualquer;
   const codigo = e?.code ?? "";
   const texto = (e?.message ?? "").toLowerCase();
+  if (e?.status === 504 || codigo === "request_timeout") return MSG_DEMOROU;
 
   if ((e?.status ?? 0) >= 500 || codigo === "unexpected_failure") {
     if (texto.includes("sending") || texto.includes("email"))
@@ -76,6 +85,7 @@ export function mensagemErroAuth(erro: ErroQualquer | unknown): string {
 // ser mostradas; códigos técnicos do Postgres/PostgREST, não.
 export function mensagemErroBanco(erro: ErroQualquer | unknown): string {
   if (!erro) return MSG_GENERICA;
+  if (ehTempoEsgotado(erro)) return MSG_DEMOROU;
   if (ehErroDeRede(erro)) return MSG_SEM_INTERNET;
 
   const e = erro as ErroQualquer;
@@ -95,7 +105,7 @@ export function mensagemErroBanco(erro: ErroQualquer | unknown): string {
 
 // Coloca um limite de tempo em qualquer promessa. Sem internet algumas
 // chamadas ficam penduradas em vez de falhar.
-export function comTempoLimite<T>(promessa: PromiseLike<T>, ms = 15000): Promise<T> {
+export function comTempoLimite<T>(promessa: PromiseLike<T>, ms = 30000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("timeout")), ms);
     Promise.resolve(promessa).then(
