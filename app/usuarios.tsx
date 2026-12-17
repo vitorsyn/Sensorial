@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { conteudoDesktop, useDesktop } from "../hooks/use-desktop";
 import {
   ehPerfil,
   MATRIZ,
@@ -48,6 +49,7 @@ function formatarData(iso: string): string {
 }
 
 export default function UsuariosScreen() {
+  const desktop = useDesktop();
   const { pode, carregando: carregandoPerfil, recarregar: recarregarPerfil } = usePerfil();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [acoes, setAcoes] = useState<Acao[]>([]);
@@ -114,7 +116,7 @@ export default function UsuariosScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, desktop && conteudoDesktop, desktop && { maxWidth: 880 }]}>
       <TouchableOpacity onPress={() => router.back()} style={{ marginBottom: 20 }}>
         <Text style={styles.voltar}>← Voltar</Text>
       </TouchableOpacity>

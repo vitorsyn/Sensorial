@@ -22,7 +22,10 @@
       "package": "com.vitorsyn.sensorial"
     },
     "web": {
-      "output": "static",
+      "output": "single",
+      "name": "Sensorial",
+      "shortName": "Sensorial",
+      "lang": "pt-BR",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

@@ -1,8 +1,9 @@
 import { Session } from "@supabase/supabase-js";
 import { Stack, router, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { AvisoSemConexao } from "../components/aviso-sem-conexao";
+import { DialogoWeb } from "../components/dialogo-web";
 import { useConexao } from "../hooks/use-conexao";
 import { PerfilProvider } from "../hooks/use-perfil";
 import { supabase } from "../supabaseConfig";
@@ -84,6 +85,8 @@ export default function RootLayout() {
             </View>
           )}
         </View>
+        {/* Janelas de aviso no navegador (o Alert do celular não aparece na web) */}
+        {Platform.OS === "web" && <DialogoWeb />}
       </View>
     </PerfilProvider>
   );
