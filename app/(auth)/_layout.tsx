@@ -7,6 +7,7 @@ export default function AuthLayout() {
       <Stack.Screen name="cadastro" />
       <Stack.Screen name="recuperar-senha" />
       <Stack.Screen name="confirmacao-email" />
+      <Stack.Screen name="nova-senha" />
       <Stack.Screen name="adicionar-dispositivo" />
     </Stack>
   );

@@ -10,17 +10,17 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
-    View,
 } from "react-native";
+import { CampoSenha } from "../../components/campo-senha";
 import { supabase } from "../../supabaseConfig";
+import { urlDeRetorno } from "../../utils/auth-links";
+import { comTempoLimite, mensagemErroAuth } from "../../utils/erros";
 
 export default function CadastroScreen() {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [confirmar, setConfirmar] = useState("");
-  const [senhaVisivel, setSenhaVisivel] = useState(false);
-  const [confirmarVisivel, setConfirmarVisivel] = useState(false);
   const [carregando, setCarregando] = useState(false);
 
   async function handleCadastro() {
@@ -37,18 +37,63 @@ export default function CadastroScreen() {
       return;
     }
 
-    setCarregando(true);
-    const { error } = await supabase.auth.signUp({
-      email,
-      password: senha,
-      options: { data: { nome } },
-    });
-    setCarregando(false);
+    const emailLimpo = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpo)) {
+      Alert.alert("Atenção", "Digite um e-mail válido.");
+      return;
+    }
 
-    if (error) {
-      Alert.alert("Erro no cadastro", error.message);
-    } else {
-      router.replace("/(auth)/confirmacao-email");
+    setCarregando(true);
+    try {
+      const { data, error } = await comTempoLimite(
+        supabase.auth.signUp({
+          email: emailLimpo,
+          password: senha,
+          options: {
+            data: { nome: nome.trim() },
+            // Link do e-mail volta para o app (antes ia para o localhost)
+            emailRedirectTo: urlDeRetorno(),
+          },
+        }),
+      );
+
+      if (error) {
+        Alert.alert("Erro no cadastro", mensagemErroAuth(error));
+        return;
+      }
+
+      // E-mail já cadastrado: o Supabase não devolve erro (para não revelar
+      // quem tem conta), mas manda um usuário sem "identities".
+      if (data.user && (data.user.identities?.length ?? 0) === 0) {
+        Alert.alert(
+          "E-mail já cadastrado",
+          "Já existe uma conta com este e-mail. Entre com sua senha ou use \"Esqueceu a senha?\".",
+          [
+            { text: "Cancelar", style: "cancel" },
+            { text: "Ir para o login", onPress: () => router.replace("/(auth)/login") },
+          ],
+        );
+        return;
+      }
+
+      // A conta só entra no app depois de confirmar o e-mail
+      if (data.session && !data.user?.email_confirmed_at) {
+        await supabase.auth.signOut();
+      }
+
+      if (data.session && data.user?.email_confirmed_at) {
+        // Projeto com confirmação de e-mail desligada: já entra direto
+        return;
+      }
+
+      router.replace({
+        pathname: "/(auth)/confirmacao-email",
+        params: { tipo: "cadastro", email: emailLimpo },
+      });
+    } catch (e) {
+      Alert.alert("Erro no cadastro", mensagemErroAuth(e));
+    } finally {
+      setCarregando(false);
     }
   }
 
@@ -61,7 +106,7 @@ export default function CadastroScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.titulo}>Sensorial</Text>
+        <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
         <Text style={styles.subtitulo}>
           Crie sua conta para monitoramento IoT
         </Text>
@@ -87,40 +132,10 @@ export default function CadastroScreen() {
         />
 
         <Text style={styles.label}>Senha</Text>
-        <View style={styles.inputRow}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0 }]}
-            placeholder="••••••••"
-            placeholderTextColor="#475569"
-            secureTextEntry={!senhaVisivel}
-            value={senha}
-            onChangeText={setSenha}
-          />
-          <TouchableOpacity
-            onPress={() => setSenhaVisivel(!senhaVisivel)}
-            style={styles.olhoBtn}
-          >
-            <Text style={styles.olho}>{senhaVisivel ? "🙈" : "👁️"}</Text>
-          </TouchableOpacity>
-        </View>
+        <CampoSenha value={senha} onChangeText={setSenha} />
 
         <Text style={styles.label}>Confirmar senha</Text>
-        <View style={styles.inputRow}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0 }]}
-            placeholder="••••••••"
-            placeholderTextColor="#475569"
-            secureTextEntry={!confirmarVisivel}
-            value={confirmar}
-            onChangeText={setConfirmar}
-          />
-          <TouchableOpacity
-            onPress={() => setConfirmarVisivel(!confirmarVisivel)}
-            style={styles.olhoBtn}
-          >
-            <Text style={styles.olho}>{confirmarVisivel ? "🙈" : "👁️"}</Text>
-          </TouchableOpacity>
-        </View>
+        <CampoSenha value={confirmar} onChangeText={setConfirmar} />
 
         <TouchableOpacity
           style={[styles.botao, carregando && styles.botaoDesabilitado]}
@@ -162,14 +177,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 4,
   },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  olhoBtn: { padding: 10 },
-  olho: { fontSize: 18 },
   botao: {
     backgroundColor: "#4CAF50",
     borderRadius: 10,

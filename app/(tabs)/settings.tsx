@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -23,6 +23,7 @@ import {
 import { usePerfil } from "../../hooks/use-perfil";
 import { PERFIS, PERMISSOES } from "../../constants/permissoes";
 import { supabase } from "../../supabaseConfig";
+import { comTempoLimite, mensagemErroBanco } from "../../utils/erros";
 
 type Dispositivo = {
   id: number;
@@ -30,7 +31,157 @@ type Dispositivo = {
   localizacao: string;
   token_mqtt: string;
   ativo: boolean;
+  usuario_id: string | null;
 };
+
+// Linha de um dispositivo com Editar e Remover (erros 13 e 14 do plano de testes)
+function LinhaDispositivo({
+  d,
+  podeAlterar,
+  onAlterado,
+}: {
+  d: Dispositivo;
+  podeAlterar: boolean;
+  onAlterado: () => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [nome, setNome] = useState(d.nome);
+  const [local, setLocal] = useState(d.localizacao ?? "");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  function abrirEdicao() {
+    setNome(d.nome);
+    setLocal(d.localizacao ?? "");
+    setErro(null);
+    setEditando(true);
+  }
+
+  async function salvar() {
+    if (!nome.trim()) {
+      setErro("Digite um nome para o dispositivo.");
+      return;
+    }
+    setSalvando(true);
+    setErro(null);
+    try {
+      const { error } = await comTempoLimite(
+        supabase.rpc("editar_dispositivo", {
+          p_id: d.id,
+          p_nome: nome.trim(),
+          p_localizacao: local.trim(),
+        }),
+      );
+      if (error) {
+        setErro(mensagemErroBanco(error));
+        return;
+      }
+      setEditando(false);
+      onAlterado();
+    } catch (e) {
+      setErro(mensagemErroBanco(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  function confirmarRemocao() {
+    Alert.alert(
+      "Remover dispositivo",
+      `Remover "${d.nome}" da sua conta? Os alertas dele serão apagados. O histórico de leituras fica guardado e o código ${d.token_mqtt.toUpperCase()} poderá ser vinculado de novo.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Remover", style: "destructive", onPress: remover },
+      ],
+    );
+  }
+
+  async function remover() {
+    try {
+      const { error } = await comTempoLimite(
+        supabase.rpc("desvincular_dispositivo", { p_id: d.id }),
+      );
+      if (error) {
+        Alert.alert("Não foi possível remover", mensagemErroBanco(error));
+        return;
+      }
+      onAlterado();
+    } catch (e) {
+      Alert.alert("Não foi possível remover", mensagemErroBanco(e));
+    }
+  }
+
+  if (editando) {
+    return (
+      <View style={styles.edicao}>
+        <Text style={styles.limiteLabel}>Nome</Text>
+        <TextInput
+          style={styles.edicaoInput}
+          value={nome}
+          onChangeText={setNome}
+          maxLength={40}
+          placeholder="Nome do dispositivo"
+          placeholderTextColor="#475569"
+        />
+        <Text style={styles.limiteLabel}>Local</Text>
+        <TextInput
+          style={styles.edicaoInput}
+          value={local}
+          onChangeText={setLocal}
+          maxLength={60}
+          placeholder="Ex: Laboratório 2"
+          placeholderTextColor="#475569"
+        />
+        {erro && <Text style={[styles.statusTexto, { color: "#f87171" }]}>{erro}</Text>}
+        <View style={styles.acoesLinha}>
+          <TouchableOpacity
+            style={[styles.acaoBtn, styles.acaoBtnSecundario]}
+            onPress={() => setEditando(false)}
+            disabled={salvando}
+          >
+            <Text style={styles.acaoTextoSecundario}>Cancelar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.acaoBtn, { backgroundColor: "#4CAF50" }, salvando && styles.salvarBtnDisabled]}
+            onPress={salvar}
+            disabled={salvando}
+          >
+            <Text style={styles.salvarBtnTexto}>{salvando ? "Salvando..." : "Salvar"}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      <View style={styles.linha}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.linhaTexto}>{d.nome}</Text>
+          <Text style={styles.linhaSubTexto}>
+            {d.localizacao || "Sem localização"} · {d.token_mqtt.toUpperCase()}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.statusDot,
+            { backgroundColor: d.ativo ? "#4ade80" : "#f87171" },
+          ]}
+        />
+      </View>
+      {podeAlterar && (
+        <View style={styles.acoesLinha}>
+          <TouchableOpacity style={[styles.acaoBtn, styles.acaoBtnSecundario]} onPress={abrirEdicao}>
+            <Text style={styles.acaoTextoSecundario}>✏️ Editar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.acaoBtn, styles.acaoBtnPerigo]} onPress={confirmarRemocao}>
+            <Text style={styles.acaoTextoPerigo}>🗑️ Remover</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
 
 type BlocoAlertaProps = {
   tipo: TipoAlerta;
@@ -167,28 +318,33 @@ export default function SettingsScreen() {
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
   const [sensorId, setSensorId] = useState<number | null>(null);
   const [dispAtivo, setDispAtivo] = useState<Dispositivo | null>(null);
-  const { perfil, nome, email, pode, semNiveisNoBanco } = usePerfil();
+  const { userId, perfil, nome, email, pode, semNiveisNoBanco } = usePerfil();
   const infoPerfil = PERFIS[perfil];
 
   const { alertaTemp, alertaUmid, toggleAlerta, salvarFaixa } =
     useAlertas(sensorId);
 
-  // Recarrega quando o nível muda (admin/visualizador veem mais dispositivos)
-  useEffect(() => {
-    buscarDados();
-  }, [perfil]);
+  // Recarrega ao abrir a aba e quando o nível muda (admin/visualizador
+  // veem mais dispositivos)
+  useFocusEffect(
+    useCallback(() => {
+      buscarDados();
+    }, [perfil]),
+  );
 
   async function buscarDados() {
-    const { data: devs } = await supabase
+    const { data: devs, error } = await supabase
       .from("dispositivos")
-      .select("id, nome, localizacao, token_mqtt, ativo")
+      .select("id, nome, localizacao, token_mqtt, ativo, usuario_id")
       .order("criado_em", { ascending: true });
-    if (devs && devs.length > 0) {
-      setDispositivos(devs);
-      const primeiro = devs[0];
-      setDispAtivo(primeiro);
-      buscarSensor(primeiro.id);
-    }
+    if (error) return; // sem internet: mantém o que já estava na tela
+    const lista = devs ?? [];
+    setDispositivos(lista);
+    // Alertas são do primeiro dispositivo da própria conta
+    const meu = lista.find((d) => d.usuario_id === userId) ?? lista[0] ?? null;
+    setDispAtivo(meu);
+    if (meu) buscarSensor(meu.id);
+    else setSensorId(null);
   }
 
   async function buscarSensor(dispositivoId: number) {
@@ -198,9 +354,9 @@ export default function SettingsScreen() {
       .eq("dispositivo_id", dispositivoId)
       .eq("ativo", true)
       .limit(1)
-      .single();
+      .maybeSingle();
     // O hook useAlertas carrega os alertas assim que o sensorId muda
-    if (data) setSensorId(data.id);
+    setSensorId(data?.id ?? null);
   }
 
   async function handleLogout() {
@@ -227,7 +383,7 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.titulo}>Configurações</Text>
+        <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Configurações</Text>
         <Text style={styles.subtitulo}>Personalize o comportamento do app</Text>
 
         {/* Perfil */}
@@ -303,21 +459,14 @@ export default function SettingsScreen() {
             dispositivos.map((d, i) => (
               <View key={d.id}>
                 {i > 0 && <View style={styles.separador} />}
-                <View style={styles.linha}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.linhaTexto}>{d.nome}</Text>
-                    <Text style={styles.linhaSubTexto}>
-                      {d.localizacao || "Sem localização"} ·{" "}
-                      {d.token_mqtt.toUpperCase()}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.statusDot,
-                      { backgroundColor: d.ativo ? "#4ade80" : "#f87171" },
-                    ]}
-                  />
-                </View>
+                <LinhaDispositivo
+                  d={d}
+                  podeAlterar={
+                    pode("gerenciar_dispositivos") &&
+                    (d.usuario_id === userId || pode("gerenciar_usuarios"))
+                  }
+                  onAlterado={buscarDados}
+                />
               </View>
             ))
           )}
@@ -424,12 +573,14 @@ const styles = StyleSheet.create({
   },
   linha: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     paddingVertical: 4,
   },
-  linhaTexto: { color: "#fff", fontSize: 15 },
-  linhaValor: { color: "#475569", fontSize: 14 },
+  linhaTexto: { color: "#fff", fontSize: 15, flexShrink: 1 },
+  linhaValor: { color: "#475569", fontSize: 14, flexShrink: 1, textAlign: "right" },
   linhaSubTexto: {
     color: "#475569",
     fontSize: 13,
@@ -459,10 +610,12 @@ const styles = StyleSheet.create({
   },
   faixaRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
   },
   faixaCampo: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 130,
     gap: 6,
   },
   alertaDispositivo: {
@@ -499,6 +652,29 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontWeight: "bold",
     fontSize: 14,
+  },
+  acoesLinha: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  acaoBtn: {
+    flexGrow: 1,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  acaoBtnSecundario: { borderWidth: 1, borderColor: "#3d3d4e" },
+  acaoBtnPerigo: { borderWidth: 1, borderColor: "#f87171" },
+  acaoTextoSecundario: { color: "#cbd5e1", fontSize: 13, fontWeight: "600" },
+  acaoTextoPerigo: { color: "#f87171", fontSize: 13, fontWeight: "600" },
+  edicao: { gap: 6 },
+  edicaoInput: {
+    backgroundColor: "#2d2d3e",
+    color: "#fff",
+    fontSize: 15,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#3d3d4e",
   },
   badgePerfil: {
     borderWidth: 1,

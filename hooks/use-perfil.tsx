@@ -3,6 +3,7 @@ import { ehPerfil, Perfil, Permissao, pode as podeNaMatriz } from "../constants/
 import { supabase } from "../supabaseConfig";
 
 type EstadoPerfil = {
+  userId: string | null;
   perfil: Perfil;
   nome: string | null;
   email: string | null;
@@ -79,7 +80,7 @@ export function PerfilProvider({
 
   return (
     <PerfilContext.Provider
-      value={{ perfil, nome, email, carregando, semNiveisNoBanco, pode, recarregar }}
+      value={{ userId, perfil, nome, email, carregando, semNiveisNoBanco, pode, recarregar }}
     >
       {children}
     </PerfilContext.Provider>

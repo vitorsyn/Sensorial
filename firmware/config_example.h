@@ -18,6 +18,6 @@
 #define MQTT_TOPIC       "sensorial/token-do-dispositivo/dados"
 
 // ─── Supabase ────────────────────────────────────────────────
-#define SUPABASE_URL      "https://xxxx.supabase.co/rest/v1/leituras"
+#define SUPABASE_URL      "https://xxxx.supabase.co/rest/v1/rpc/registrar_leitura"
 #define SUPABASE_ANON_KEY "eyJhbGci..."   // anon key do projeto Supabase
 #define SENSOR_ID         1               // ID do sensor na tabela sensores
