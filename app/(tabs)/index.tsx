@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { PERFIS } from "../../constants/permissoes";
@@ -79,6 +80,8 @@ export default function HomeScreen() {
   const COOLDOWN_MS = 5 * 60 * 1000; // 5 minutos
 
   const { perfil, pode } = usePerfil();
+  // Fonte do sistema aumentada (acessibilidade): troca para layout em coluna
+  const fonteGrande = useWindowDimensions().fontScale > 1.3;
   const { enviarAlerta } = useNotificacoes();
   const { alertaTemp, alertaUmid, alertaTempRef, alertaUmidRef, recarregar } =
     useAlertas(sensorId);
@@ -97,21 +100,37 @@ export default function HomeScreen() {
     }, [sensorId, recarregar]),
   );
 
-  useEffect(() => {
-    buscarDispositivos();
-  }, [perfil]);
+  // Recarrega ao voltar para a aba (ex.: dispositivo editado ou removido
+  // em Configurações) e quando o nível muda
+  useFocusEffect(
+    useCallback(() => {
+      buscarDispositivos();
+    }, [perfil]),
+  );
 
   async function buscarDispositivos() {
-    setCarregandoDispositivos(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("dispositivos")
       .select("id, nome, token_mqtt, ativo")
       .order("criado_em", { ascending: true });
 
+    // Sem internet: mantém o que já estava na tela
+    if (error) {
+      setCarregandoDispositivos(false);
+      return;
+    }
+
     const ativos = (data ?? []).filter((d) => d.ativo);
     setTotalDispositivos(data?.length ?? 0);
     setDispositivos(ativos);
-    setDispositivoAtivo((atual) => ativos.find((d) => d.id === atual?.id) ?? ativos[0] ?? null);
+    // Mantém o mesmo objeto se nada mudou, para não reconectar o MQTT à toa
+    setDispositivoAtivo((atual) => {
+      const novo = ativos.find((d) => d.id === atual?.id) ?? ativos[0] ?? null;
+      if (atual && novo && atual.id === novo.id && atual.nome === novo.nome && atual.token_mqtt === novo.token_mqtt) {
+        return atual;
+      }
+      return novo;
+    });
     setCarregandoDispositivos(false);
   }
 
@@ -257,7 +276,7 @@ export default function HomeScreen() {
       <View style={styles.container}>
         <StatusBar style="light" />
         <View style={styles.vazioWrap}>
-          <Text style={styles.titulo}>Sensorial</Text>
+          <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
           <View style={styles.semDispositivo}>
             <Text style={styles.semDispositivoIcone}>📡</Text>
             <Text style={styles.semDispositivoTexto}>Nenhum dispositivo vinculado</Text>
@@ -301,7 +320,7 @@ export default function HomeScreen() {
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.cabecalho}>
-          <Text style={styles.titulo}>Sensorial</Text>
+          <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
           <View style={[styles.badgePerfil, { borderColor: infoPerfil.cor }]}>
             <Text style={[styles.badgePerfilTexto, { color: infoPerfil.cor }]}>
               {infoPerfil.nome}
@@ -367,7 +386,7 @@ export default function HomeScreen() {
             <Text style={styles.aguardandoTexto}>Aguardando dados do sensor...</Text>
           </View>
         ) : (
-          <View style={styles.cardsRow}>
+          <View style={[styles.cardsRow, fonteGrande && styles.coluna]}>
             <CardLeitura
               icone="🌡️"
               valor={`${temperatura}°`}
@@ -389,7 +408,7 @@ export default function HomeScreen() {
 
         {/* Condições derivadas */}
         {temperatura !== null && (
-          <View style={styles.linhaMetricas}>
+          <View style={[styles.linhaMetricas, fonteGrande && styles.coluna]}>
             <Metrica titulo="Sensação térmica" valor={`${fmt(sensacao)}°C`} />
             <Metrica titulo="Ponto de orvalho" valor={`${fmt(orvalho)}°C`} />
           </View>
@@ -404,15 +423,24 @@ export default function HomeScreen() {
             </Text>
           ) : (
             <>
-              <View style={styles.tabelaLinha}>
-                <Text style={[styles.tabelaCab, { flex: 1.4 }]} />
-                <Text style={styles.tabelaCab}>Mín</Text>
-                <Text style={styles.tabelaCab}>Média</Text>
-                <Text style={styles.tabelaCab}>Máx</Text>
-                <Text style={[styles.tabelaCab, { flex: 1.3 }]}>Última 1h</Text>
-              </View>
-              <LinhaResumo nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
-              <LinhaResumo nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
+              {fonteGrande ? (
+                <>
+                  <ResumoEmLista nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
+                  <ResumoEmLista nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
+                </>
+              ) : (
+                <>
+                  <View style={styles.tabelaLinha}>
+                    <Text style={[styles.tabelaCab, { flex: 1.4 }]} />
+                    <Text style={styles.tabelaCab}>Mín</Text>
+                    <Text style={styles.tabelaCab}>Média</Text>
+                    <Text style={styles.tabelaCab}>Máx</Text>
+                    <Text style={[styles.tabelaCab, { flex: 1.3 }]}>Última 1h</Text>
+                  </View>
+                  <LinhaResumo nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
+                  <LinhaResumo nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
+                </>
+              )}
               <View style={styles.separador} />
               <Text style={styles.rodapeSecao}>
                 {resumo.total} leituras gravadas · última {tempoDesde(resumo.ultimaGravacao, agora)}
@@ -423,7 +451,7 @@ export default function HomeScreen() {
 
         {/* Visão geral */}
         <Text style={styles.secaoTitulo}>VISÃO GERAL</Text>
-        <View style={styles.linhaMetricas}>
+        <View style={[styles.linhaMetricas, fonteGrande && styles.coluna]}>
           <Metrica
             titulo="Dispositivos ativos"
             valor={`${dispositivos.length}/${totalDispositivos}`}
@@ -478,7 +506,14 @@ function CardLeitura({
       ]}
     >
       <Text style={styles.cardIcone}>{icone}</Text>
-      <Text style={styles.cardValor}>{valor}</Text>
+      <Text
+        style={styles.cardValor}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={1.6}
+      >
+        {valor}
+      </Text>
       <Text style={styles.cardLabel}>{rotulo}</Text>
       <View style={[styles.nivelChip, { backgroundColor: info.cor }]}>
         <Text style={styles.nivelChipTexto}>{info.nome}</Text>
@@ -493,8 +528,33 @@ function CardLeitura({
 function Metrica({ titulo, valor }: { titulo: string; valor: string }) {
   return (
     <View style={styles.metrica}>
-      <Text style={styles.metricaValor}>{valor}</Text>
+      <Text style={styles.metricaValor} numberOfLines={1} adjustsFontSizeToFit>
+        {valor}
+      </Text>
       <Text style={styles.metricaTitulo}>{titulo}</Text>
+    </View>
+  );
+}
+
+// Versão do resumo para fonte grande: uma informação por linha, sem tabela
+function ResumoEmLista({
+  nome,
+  un,
+  r,
+  cor,
+}: {
+  nome: string;
+  un: string;
+  r: Resumo | null;
+  cor: string;
+}) {
+  return (
+    <View style={{ paddingVertical: 6 }}>
+      <Text style={[styles.tabelaNome, { color: cor }]}>{nome}</Text>
+      <Text style={styles.resumoLista}>Mínima: {fmt(r?.min)}{un}</Text>
+      <Text style={styles.resumoLista}>Média: {fmt(r?.media)}{un}</Text>
+      <Text style={styles.resumoLista}>Máxima: {fmt(r?.max)}{un}</Text>
+      <Text style={styles.resumoLista}>Última 1h: {setaVariacao(r?.variacao1h)}</Text>
     </View>
   );
 }
@@ -537,8 +597,12 @@ const styles = StyleSheet.create({
     padding: 24,
     paddingTop: 60,
   },
+  coluna: { flexDirection: "column" },
+  resumoLista: { color: "#fff", fontSize: 13, paddingVertical: 1 },
   cabecalho: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 16,
@@ -612,6 +676,7 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
+    paddingHorizontal: 8,
     minHeight: 200,
     borderRadius: 20,
     borderWidth: 2,
@@ -674,10 +739,10 @@ const styles = StyleSheet.create({
   tabelaValor: { flex: 1, color: "#fff", fontSize: 13, textAlign: "center" },
   separador: { height: 1, backgroundColor: "#2d2d3e", marginVertical: 10 },
   rodapeSecao: { color: "#475569", fontSize: 12, marginTop: 6 },
-  legendaLinha: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  legendaLinha: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingVertical: 4 },
   legendaCor: { width: 12, height: 12, borderRadius: 6 },
-  legendaNome: { color: "#fff", fontSize: 13, fontWeight: "bold", width: 80 },
-  legendaDesc: { color: "#94a3b8", fontSize: 12, flex: 1 },
+  legendaNome: { color: "#fff", fontSize: 13, fontWeight: "bold", minWidth: 80 },
+  legendaDesc: { color: "#94a3b8", fontSize: 12, flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   semDispositivo: {
     flex: 1,
     alignItems: "center",

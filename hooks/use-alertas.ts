@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabaseConfig";
+import { mensagemErroBanco } from "../utils/erros";
 
 export type TipoAlerta = "temperatura" | "umidade";
 export type EstadoAlerta = "alto" | "baixo";
@@ -183,7 +184,7 @@ export function useAlertas(sensorId: number | null) {
         .single();
       if (error || !data) {
         console.error("Erro ao criar alerta:", error?.message);
-        return { ok: false, erro: error?.message ?? "Não foi possível criar o alerta." };
+        return { ok: false, erro: error ? mensagemErroBanco(error) : "Não foi possível criar o alerta." };
       }
       setter(data);
       return { ok: true };
@@ -197,7 +198,7 @@ export function useAlertas(sensorId: number | null) {
       .single();
     if (error || !data) {
       console.error("Erro ao alternar alerta:", error?.message);
-      return { ok: false, erro: error?.message ?? "Não foi possível atualizar o alerta." };
+      return { ok: false, erro: error ? mensagemErroBanco(error) : "Não foi possível atualizar o alerta." };
     }
     setter(data);
     return { ok: true };
@@ -224,7 +225,7 @@ export function useAlertas(sensorId: number | null) {
       .single();
     if (error || !data) {
       console.error("Erro ao salvar faixa:", error?.message);
-      return { ok: false, erro: error?.message ?? "Não foi possível salvar a faixa." };
+      return { ok: false, erro: error ? mensagemErroBanco(error) : "Não foi possível salvar a faixa." };
     }
     setter(data);
     return { ok: true };

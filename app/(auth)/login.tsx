@@ -10,14 +10,15 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
-    View,
 } from "react-native";
+import { CampoSenha } from "../../components/campo-senha";
 import { supabase } from "../../supabaseConfig";
+import { urlDeRetorno } from "../../utils/auth-links";
+import { comTempoLimite, ehErroDeRede, mensagemErroAuth, MSG_SEM_INTERNET } from "../../utils/erros";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
-  const [senhaVisivel, setSenhaVisivel] = useState(false);
   const [carregando, setCarregando] = useState(false);
 
   async function handleLogin() {
@@ -27,16 +28,66 @@ export default function LoginScreen() {
     }
 
     setCarregando(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password: senha,
-    });
-    setCarregando(false);
+    try {
+      const { data, error } = await comTempoLimite(
+        supabase.auth.signInWithPassword({ email: email.trim(), password: senha }),
+      );
 
-    if (error) {
-      Alert.alert("Erro ao entrar", "E-mail ou senha incorretos.");
+      if (error) {
+        if (error.code === "email_not_confirmed") {
+          avisarEmailNaoConfirmado();
+        } else {
+          Alert.alert("Erro ao entrar", mensagemErroAuth(error));
+        }
+        return;
+      }
+
+      // Conta que ainda não confirmou o e-mail não entra no app
+      if (data.user && !data.user.email_confirmed_at) {
+        await supabase.auth.signOut();
+        avisarEmailNaoConfirmado();
+      }
+      // Se deu certo, o _layout redireciona para o painel
+    } catch (e) {
+      Alert.alert("Erro ao entrar", ehErroDeRede(e) ? MSG_SEM_INTERNET : mensagemErroAuth(e));
+    } finally {
+      setCarregando(false);
     }
-    // Redirecionamento feito automaticamente pelo _layout via onAuthStateChange
+  }
+
+  function avisarEmailNaoConfirmado() {
+    Alert.alert(
+      "Confirme seu e-mail",
+      "Sua conta ainda não foi confirmada. Abra o link ou use o código que enviamos para o seu e-mail.",
+      [
+        { text: "OK", style: "cancel" },
+        {
+          text: "Já tenho o código",
+          onPress: () =>
+            router.push({
+              pathname: "/(auth)/confirmacao-email",
+              params: { tipo: "cadastro", email: email.trim() },
+            }),
+        },
+        { text: "Reenviar e-mail", onPress: reenviarConfirmacao },
+      ],
+    );
+  }
+
+  async function reenviarConfirmacao() {
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim(),
+      options: { emailRedirectTo: urlDeRetorno() },
+    });
+    if (error) {
+      Alert.alert("Não foi possível reenviar", mensagemErroAuth(error));
+      return;
+    }
+    router.push({
+      pathname: "/(auth)/confirmacao-email",
+      params: { tipo: "cadastro", email: email.trim() },
+    });
   }
 
   return (
@@ -48,7 +99,7 @@ export default function LoginScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.titulo}>Sensorial</Text>
+        <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
 
         <Text style={styles.label}>E-mail</Text>
         <TextInput
@@ -62,25 +113,10 @@ export default function LoginScreen() {
         />
 
         <Text style={styles.label}>Senha</Text>
-        <View style={styles.inputRow}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0 }]}
-            placeholder="••••••••"
-            placeholderTextColor="#475569"
-            secureTextEntry={!senhaVisivel}
-            value={senha}
-            onChangeText={setSenha}
-          />
-          <TouchableOpacity
-            onPress={() => setSenhaVisivel(!senhaVisivel)}
-            style={styles.olhoBtn}
-          >
-            <Text style={styles.olho}>{senhaVisivel ? "🙈" : "👁️"}</Text>
-          </TouchableOpacity>
-        </View>
+        <CampoSenha value={senha} onChangeText={setSenha} />
 
         <TouchableOpacity
-          onPress={() => router.push("/(auth)/recuperar-senha")}
+          onPress={() => router.push({ pathname: "/(auth)/recuperar-senha", params: { email: email.trim() } })}
         >
           <Text style={styles.linkVerde}>Esqueceu a senha?</Text>
         </TouchableOpacity>
@@ -124,14 +160,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 4,
   },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  olhoBtn: { padding: 10 },
-  olho: { fontSize: 18 },
   linkVerde: {
     color: "#4CAF50",
     fontSize: 13,

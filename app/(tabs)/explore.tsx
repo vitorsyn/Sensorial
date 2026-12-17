@@ -65,16 +65,26 @@ export default function HistoricoScreen() {
   const [carregando, setCarregando] = useState(true);
 
   const buscarDispositivos = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("dispositivos")
       .select("id, nome")
       .eq("ativo", true)
       .order("criado_em", { ascending: true });
 
+    // Sem internet: mantém o que já estava na tela
+    if (error) {
+      setCarregando(false);
+      return;
+    }
     if (data && data.length > 0) {
       setDispositivos(data);
       setDispAtivo((atual) => data.find((d) => d.id === atual?.id) ?? data[0]);
     } else {
+      // Dispositivo removido em Configurações: limpa a tela
+      setDispositivos([]);
+      setDispAtivo(null);
+      setSensor(null);
+      setLeituras([]);
       setCarregando(false);
     }
   }, []);
@@ -225,7 +235,7 @@ export default function HistoricoScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.titulo}>Histórico de Dados</Text>
+      <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Histórico de Dados</Text>
       <Text style={styles.subtitulo}>
         Comportamento dos sensores ao longo do tempo
       </Text>
@@ -337,42 +347,42 @@ export default function HistoricoScreen() {
       <View style={styles.statsGrid}>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Temp. Média</Text>
-          <Text style={styles.statValor}>
+          <Text style={styles.statValor} numberOfLines={1} adjustsFontSizeToFit>
             {tempMedia}
             {tempMedia !== "--" ? "°C" : ""}
           </Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Umidade Média</Text>
-          <Text style={styles.statValor}>
+          <Text style={styles.statValor} numberOfLines={1} adjustsFontSizeToFit>
             {umidMedia}
             {umidMedia !== "--" ? "%" : ""}
           </Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Temp. Máxima</Text>
-          <Text style={[styles.statValor, { color: "#f87171" }]}>
+          <Text style={[styles.statValor, { color: "#f87171" }]} numberOfLines={1} adjustsFontSizeToFit>
             {tempMaxima}
             {tempMaxima !== "--" ? "°C" : ""}
           </Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Temp. Mínima</Text>
-          <Text style={[styles.statValor, { color: "#60a5fa" }]}>
+          <Text style={[styles.statValor, { color: "#60a5fa" }]} numberOfLines={1} adjustsFontSizeToFit>
             {tempMinima}
             {tempMinima !== "--" ? "°C" : ""}
           </Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Umidade Máx.</Text>
-          <Text style={[styles.statValor, { color: "#2dd4bf" }]}>
+          <Text style={[styles.statValor, { color: "#2dd4bf" }]} numberOfLines={1} adjustsFontSizeToFit>
             {umidMaxima}
             {umidMaxima !== "--" ? "%" : ""}
           </Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Umidade Mín.</Text>
-          <Text style={[styles.statValor, { color: "#a78bfa" }]}>
+          <Text style={[styles.statValor, { color: "#a78bfa" }]} numberOfLines={1} adjustsFontSizeToFit>
             {umidMinima}
             {umidMinima !== "--" ? "%" : ""}
           </Text>
@@ -411,7 +421,7 @@ const styles = StyleSheet.create({
   seletorBotaoAtivo: { backgroundColor: "#7c3aed", borderColor: "#7c3aed" },
   seletorTexto: { color: "#94a3b8", fontSize: 13 },
   seletorTextoAtivo: { color: "#fff", fontWeight: "bold" },
-  filtros: { flexDirection: "row", gap: 8, marginBottom: 24 },
+  filtros: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 24 },
   filtroBotao: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -452,7 +462,7 @@ const styles = StyleSheet.create({
     padding: 16,
     width: (SCREEN_WIDTH - 60) / 2,
   },
-  statLabel: { color: "#94a3b8", fontSize: 13, marginBottom: 8 },
+  statLabel: { color: "#94a3b8", fontSize: 13, marginBottom: 8, flexShrink: 1 },
   statValor: { color: "#ffffff", fontSize: 24, fontWeight: "bold" },
   totalLeituras: {
     color: "#475569",

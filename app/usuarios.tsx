@@ -18,6 +18,7 @@ import {
 } from "../constants/permissoes";
 import { usePerfil } from "../hooks/use-perfil";
 import { supabase } from "../supabaseConfig";
+import { mensagemErroBanco } from "../utils/erros";
 
 type Usuario = { id: string; nome: string | null; email: string | null; perfil: Perfil };
 type Acao = {
@@ -67,7 +68,7 @@ export default function UsuariosScreen() {
       .from("usuarios")
       .select("id, nome, email, perfil")
       .order("nome", { ascending: true });
-    if (error) setStatus({ ok: false, texto: error.message });
+    if (error) setStatus({ ok: false, texto: mensagemErroBanco(error) });
     setUsuarios(
       (data ?? []).map((u) => ({ ...u, perfil: ehPerfil(u.perfil) ? u.perfil : "visualizador" })),
     );
@@ -95,7 +96,7 @@ export default function UsuariosScreen() {
     });
     setSalvandoId(null);
     if (error) {
-      setStatus({ ok: false, texto: error.message });
+      setStatus({ ok: false, texto: mensagemErroBanco(error) });
       return;
     }
     setStatus({
@@ -117,7 +118,7 @@ export default function UsuariosScreen() {
       <TouchableOpacity onPress={() => router.back()} style={{ marginBottom: 20 }}>
         <Text style={styles.voltar}>← Voltar</Text>
       </TouchableOpacity>
-      <Text style={styles.titulo}>Usuários e níveis</Text>
+      <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Usuários e níveis</Text>
       <Text style={styles.subtitulo}>
         Controle de acesso do Sensorial: defina o que cada pessoa pode fazer.
       </Text>
@@ -265,7 +266,7 @@ const styles = StyleSheet.create({
   secao: { backgroundColor: "#1e1e2e", borderRadius: 12, padding: 16, marginBottom: 20 },
   vazio: { color: "#475569", fontSize: 14, textAlign: "center", paddingVertical: 8 },
   separador: { height: 1, backgroundColor: "#2d2d3e", marginVertical: 12 },
-  contagemRow: { flexDirection: "row", gap: 10, marginBottom: 20 },
+  contagemRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 20 },
   contagem: {
     flex: 1,
     borderWidth: 1,
