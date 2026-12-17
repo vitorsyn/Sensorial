@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { conteudoDesktop, useDesktop } from "../../hooks/use-desktop";
 import {
   Alerta,
   LIMITES_PERMITIDOS,
@@ -315,6 +316,7 @@ function BlocoAlerta({
 }
 
 export default function SettingsScreen() {
+  const desktop = useDesktop();
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
   const [sensorId, setSensorId] = useState<number | null>(null);
   const [dispAtivo, setDispAtivo] = useState<Dispositivo | null>(null);
@@ -380,7 +382,7 @@ export default function SettingsScreen() {
     >
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, desktop && conteudoDesktop, desktop && { maxWidth: 880 }]}
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Configurações</Text>

@@ -22,6 +22,7 @@ import {
   nivelDaLeitura,
   useAlertas,
 } from "../../hooks/use-alertas";
+import { conteudoDesktop, useDesktop } from "../../hooks/use-desktop";
 import { useNotificacoes } from "../../hooks/use-notificacoes";
 import { usePerfil } from "../../hooks/use-perfil";
 import { supabase } from "../../supabaseConfig";
@@ -83,6 +84,7 @@ export default function HomeScreen() {
   // Fonte do sistema aumentada (acessibilidade): troca para layout em coluna
   const fonteGrande = useWindowDimensions().fontScale > 1.3;
   const { enviarAlerta } = useNotificacoes();
+  const desktop = useDesktop();
   const { alertaTemp, alertaUmid, alertaTempRef, alertaUmidRef, recarregar } =
     useAlertas(sensorId);
 
@@ -275,7 +277,7 @@ export default function HomeScreen() {
     return (
       <View style={styles.container}>
         <StatusBar style="light" />
-        <View style={styles.vazioWrap}>
+        <View style={[styles.vazioWrap, desktop && conteudoDesktop]}>
           <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
           <View style={styles.semDispositivo}>
             <Text style={styles.semDispositivoIcone}>📡</Text>
@@ -318,7 +320,7 @@ export default function HomeScreen() {
     <View style={styles.container}>
       <StatusBar style="light" />
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, desktop && conteudoDesktop]}>
         <View style={styles.cabecalho}>
           <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Sensorial</Text>
           <View style={[styles.badgePerfil, { borderColor: infoPerfil.cor }]}>
@@ -378,104 +380,111 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {carregandoDispositivos ? (
-          <ActivityIndicator size="large" color="#a78bfa" style={{ marginTop: 60 }} />
-        ) : temperatura === null ? (
-          <View style={styles.aguardando}>
-            <ActivityIndicator size="large" color="#a78bfa" />
-            <Text style={styles.aguardandoTexto}>Aguardando dados do sensor...</Text>
-          </View>
-        ) : (
-          <View style={[styles.cardsRow, fonteGrande && styles.coluna]}>
-            <CardLeitura
-              icone="🌡️"
-              valor={`${temperatura}°`}
-              rotulo="Temperatura"
-              nivel={nivelTemp}
-              alerta={alertaTemp}
-              unidade="°C"
-            />
-            <CardLeitura
-              icone="💧"
-              valor={`${umidade}%`}
-              rotulo="Umidade"
-              nivel={nivelUmid}
-              alerta={alertaUmid}
-              unidade="%"
-            />
-          </View>
-        )}
+        {/* No PC: leituras na coluna da esquerda, resumo e visão geral na da direita */}
+        <View style={desktop && styles.colunasDesktop}>
+          <View style={desktop && styles.colunaDesktop}>
+            {carregandoDispositivos ? (
+              <ActivityIndicator size="large" color="#a78bfa" style={{ marginTop: 60 }} />
+            ) : temperatura === null ? (
+              <View style={styles.aguardando}>
+                <ActivityIndicator size="large" color="#a78bfa" />
+                <Text style={styles.aguardandoTexto}>Aguardando dados do sensor...</Text>
+              </View>
+            ) : (
+              <View style={[styles.cardsRow, fonteGrande && styles.coluna]}>
+                <CardLeitura
+                  icone="🌡️"
+                  valor={`${temperatura}°`}
+                  rotulo="Temperatura"
+                  nivel={nivelTemp}
+                  alerta={alertaTemp}
+                  unidade="°C"
+                />
+                <CardLeitura
+                  icone="💧"
+                  valor={`${umidade}%`}
+                  rotulo="Umidade"
+                  nivel={nivelUmid}
+                  alerta={alertaUmid}
+                  unidade="%"
+                />
+              </View>
+            )}
 
-        {/* Condições derivadas */}
-        {temperatura !== null && (
-          <View style={[styles.linhaMetricas, fonteGrande && styles.coluna]}>
-            <Metrica titulo="Sensação térmica" valor={`${fmt(sensacao)}°C`} />
-            <Metrica titulo="Ponto de orvalho" valor={`${fmt(orvalho)}°C`} />
+            {/* Condições derivadas */}
+            {temperatura !== null && (
+              <View style={[styles.linhaMetricas, fonteGrande && styles.coluna]}>
+                <Metrica titulo="Sensação térmica" valor={`${fmt(sensacao)}°C`} />
+                <Metrica titulo="Ponto de orvalho" valor={`${fmt(orvalho)}°C`} />
+              </View>
+            )}
           </View>
-        )}
 
-        {/* Resumo 24h */}
-        <Text style={styles.secaoTitulo}>ÚLTIMAS 24 HORAS</Text>
-        <View style={styles.secao}>
-          {!resumo || resumo.total === 0 ? (
-            <Text style={styles.vazio}>
-              {sensorId === null ? "Dispositivo sem sensor ativo." : "Nenhuma leitura gravada nas últimas 24h."}
-            </Text>
-          ) : (
-            <>
-              {fonteGrande ? (
-                <>
-                  <ResumoEmLista nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
-                  <ResumoEmLista nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
-                </>
+          <View style={desktop && styles.colunaDesktop}>
+            {/* Resumo 24h */}
+            <Text style={[styles.secaoTitulo, desktop && styles.primeiroTituloDesktop]}>ÚLTIMAS 24 HORAS</Text>
+            <View style={styles.secao}>
+              {!resumo || resumo.total === 0 ? (
+                <Text style={styles.vazio}>
+                  {sensorId === null ? "Dispositivo sem sensor ativo." : "Nenhuma leitura gravada nas últimas 24h."}
+                </Text>
               ) : (
                 <>
-                  <View style={styles.tabelaLinha}>
-                    <Text style={[styles.tabelaCab, { flex: 1.4 }]} />
-                    <Text style={styles.tabelaCab}>Mín</Text>
-                    <Text style={styles.tabelaCab}>Média</Text>
-                    <Text style={styles.tabelaCab}>Máx</Text>
-                    <Text style={[styles.tabelaCab, { flex: 1.3 }]}>Última 1h</Text>
-                  </View>
-                  <LinhaResumo nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
-                  <LinhaResumo nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
+                  {fonteGrande ? (
+                    <>
+                      <ResumoEmLista nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
+                      <ResumoEmLista nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
+                    </>
+                  ) : (
+                    <>
+                      <View style={styles.tabelaLinha}>
+                        <Text style={[styles.tabelaCab, { flex: 1.4 }]} />
+                        <Text style={styles.tabelaCab}>Mín</Text>
+                        <Text style={styles.tabelaCab}>Média</Text>
+                        <Text style={styles.tabelaCab}>Máx</Text>
+                        <Text style={[styles.tabelaCab, { flex: 1.3 }]}>Última 1h</Text>
+                      </View>
+                      <LinhaResumo nome="Temperatura" un="°C" r={resumo.temp} cor="#a78bfa" />
+                      <LinhaResumo nome="Umidade" un="%" r={resumo.umid} cor="#2dd4bf" />
+                    </>
+                  )}
+                  <View style={styles.separador} />
+                  <Text style={styles.rodapeSecao}>
+                    {resumo.total} leituras gravadas · última {tempoDesde(resumo.ultimaGravacao, agora)}
+                  </Text>
                 </>
               )}
-              <View style={styles.separador} />
-              <Text style={styles.rodapeSecao}>
-                {resumo.total} leituras gravadas · última {tempoDesde(resumo.ultimaGravacao, agora)}
-              </Text>
-            </>
-          )}
-        </View>
-
-        {/* Visão geral */}
-        <Text style={styles.secaoTitulo}>VISÃO GERAL</Text>
-        <View style={[styles.linhaMetricas, fonteGrande && styles.coluna]}>
-          <Metrica
-            titulo="Dispositivos ativos"
-            valor={`${dispositivos.length}/${totalDispositivos}`}
-          />
-          <Metrica titulo="Alertas ligados" valor={`${alertasLigados}/2`} />
-          <Metrica
-            titulo="Conexão"
-            valor={conectado ? (sensorParado ? "Parado" : "Online") : "Offline"}
-          />
-        </View>
-
-        {/* Legenda dos níveis */}
-        <Text style={styles.secaoTitulo}>NÍVEIS DE CONTROLE DAS LEITURAS</Text>
-        <View style={styles.secao}>
-          {(Object.keys(NIVEIS_LEITURA) as NivelLeitura[]).map((n) => (
-            <View key={n} style={styles.legendaLinha}>
-              <View style={[styles.legendaCor, { backgroundColor: NIVEIS_LEITURA[n].cor }]} />
-              <Text style={styles.legendaNome}>{NIVEIS_LEITURA[n].nome}</Text>
-              <Text style={styles.legendaDesc}>{NIVEIS_LEITURA[n].descricao}</Text>
             </View>
-          ))}
-          <Text style={styles.rodapeSecao}>
-            Atenção = a menos de 2 °C ou 5 % do limite da faixa.
-          </Text>
+
+            {/* Visão geral */}
+            <Text style={styles.secaoTitulo}>VISÃO GERAL</Text>
+            <View style={[styles.linhaMetricas, fonteGrande && styles.coluna]}>
+              <Metrica
+                titulo="Dispositivos ativos"
+                valor={`${dispositivos.length}/${totalDispositivos}`}
+              />
+              <Metrica titulo="Alertas ligados" valor={`${alertasLigados}/2`} />
+              <Metrica
+                titulo="Conexão"
+                valor={conectado ? (sensorParado ? "Parado" : "Online") : "Offline"}
+              />
+            </View>
+
+            {/* Legenda dos níveis */}
+            <Text style={styles.secaoTitulo}>NÍVEIS DE CONTROLE DAS LEITURAS</Text>
+            <View style={styles.secao}>
+              {(Object.keys(NIVEIS_LEITURA) as NivelLeitura[]).map((n) => (
+                <View key={n} style={styles.legendaLinha}>
+                  <View style={[styles.legendaCor, { backgroundColor: NIVEIS_LEITURA[n].cor }]} />
+                  <Text style={styles.legendaNome}>{NIVEIS_LEITURA[n].nome}</Text>
+                  <Text style={styles.legendaDesc}>{NIVEIS_LEITURA[n].descricao}</Text>
+                </View>
+              ))}
+              <Text style={styles.rodapeSecao}>
+                Atenção = a menos de 2 °C ou 5 % do limite da faixa.
+              </Text>
+            </View>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -598,6 +607,9 @@ const styles = StyleSheet.create({
     paddingTop: 60,
   },
   coluna: { flexDirection: "column" },
+  colunasDesktop: { flexDirection: "row", gap: 32, alignItems: "flex-start" },
+  colunaDesktop: { flex: 1, minWidth: 0 },
+  primeiroTituloDesktop: { marginTop: 0 },
   resumoLista: { color: "#fff", fontSize: 13, paddingVertical: 1 },
   cabecalho: {
     flexDirection: "row",

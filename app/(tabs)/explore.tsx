@@ -2,17 +2,22 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { LineChart } from "react-native-chart-kit";
+import {
+  LARGURA_MAXIMA_CONTEUDO,
+  LARGURA_MENU_LATERAL,
+  conteudoDesktop,
+  useDesktop,
+} from "../../hooks/use-desktop";
 import { supabase } from "../../supabaseConfig";
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
 // Quantas leituras buscar (limite padrão da API do Supabase) e quantos
 // pontos desenhar no gráfico, para ele continuar legível.
 const MAX_LEITURAS = 1000;
@@ -57,6 +62,13 @@ function amostrar<T>(lista: T[], max: number): T[] {
 }
 
 export default function HistoricoScreen() {
+  const { width: larguraJanela } = useWindowDimensions();
+  const desktop = useDesktop();
+  // Largura útil do gráfico: no PC desconta o menu lateral e as margens
+  const larguraGrafico = desktop
+    ? Math.min(larguraJanela - LARGURA_MENU_LATERAL, LARGURA_MAXIMA_CONTEUDO) - 80
+    : larguraJanela - 48;
+
   const [periodo, setPeriodo] = useState<Periodo>("24h");
   const [leituras, setLeituras] = useState<Leitura[]>([]);
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
@@ -234,7 +246,7 @@ export default function HistoricoScreen() {
   const umidMinima = leituras.length ? Math.min(...umidades).toFixed(1) : "--";
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, desktop && conteudoDesktop]}>
       <Text style={styles.titulo} maxFontSizeMultiplier={1.5}>Histórico de Dados</Text>
       <Text style={styles.subtitulo}>
         Comportamento dos sensores ao longo do tempo
@@ -323,8 +335,8 @@ export default function HistoricoScreen() {
               ],
               legend: ["Temperatura (°C)", "Umidade (%)"],
             }}
-            width={SCREEN_WIDTH - 48}
-            height={220}
+            width={larguraGrafico}
+            height={desktop ? 320 : 220}
             chartConfig={{
               backgroundColor: "#1e1e2e",
               backgroundGradientFrom: "#1e1e2e",
@@ -345,42 +357,42 @@ export default function HistoricoScreen() {
 
       {/* Cards de estatísticas */}
       <View style={styles.statsGrid}>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, { width: desktop ? (larguraGrafico - 24) / 3 : (larguraJanela - 60) / 2 }]}>
           <Text style={styles.statLabel}>Temp. Média</Text>
           <Text style={styles.statValor} numberOfLines={1} adjustsFontSizeToFit>
             {tempMedia}
             {tempMedia !== "--" ? "°C" : ""}
           </Text>
         </View>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, { width: desktop ? (larguraGrafico - 24) / 3 : (larguraJanela - 60) / 2 }]}>
           <Text style={styles.statLabel}>Umidade Média</Text>
           <Text style={styles.statValor} numberOfLines={1} adjustsFontSizeToFit>
             {umidMedia}
             {umidMedia !== "--" ? "%" : ""}
           </Text>
         </View>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, { width: desktop ? (larguraGrafico - 24) / 3 : (larguraJanela - 60) / 2 }]}>
           <Text style={styles.statLabel}>Temp. Máxima</Text>
           <Text style={[styles.statValor, { color: "#f87171" }]} numberOfLines={1} adjustsFontSizeToFit>
             {tempMaxima}
             {tempMaxima !== "--" ? "°C" : ""}
           </Text>
         </View>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, { width: desktop ? (larguraGrafico - 24) / 3 : (larguraJanela - 60) / 2 }]}>
           <Text style={styles.statLabel}>Temp. Mínima</Text>
           <Text style={[styles.statValor, { color: "#60a5fa" }]} numberOfLines={1} adjustsFontSizeToFit>
             {tempMinima}
             {tempMinima !== "--" ? "°C" : ""}
           </Text>
         </View>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, { width: desktop ? (larguraGrafico - 24) / 3 : (larguraJanela - 60) / 2 }]}>
           <Text style={styles.statLabel}>Umidade Máx.</Text>
           <Text style={[styles.statValor, { color: "#2dd4bf" }]} numberOfLines={1} adjustsFontSizeToFit>
             {umidMaxima}
             {umidMaxima !== "--" ? "%" : ""}
           </Text>
         </View>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, { width: desktop ? (larguraGrafico - 24) / 3 : (larguraJanela - 60) / 2 }]}>
           <Text style={styles.statLabel}>Umidade Mín.</Text>
           <Text style={[styles.statValor, { color: "#a78bfa" }]} numberOfLines={1} adjustsFontSizeToFit>
             {umidMinima}
@@ -460,7 +472,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#1e1e2e",
     borderRadius: 12,
     padding: 16,
-    width: (SCREEN_WIDTH - 60) / 2,
   },
   statLabel: { color: "#94a3b8", fontSize: 13, marginBottom: 8, flexShrink: 1 },
   statValor: { color: "#ffffff", fontSize: 24, fontWeight: "bold" },

@@ -103,6 +103,12 @@ npx expo start
 eas build --platform android --profile preview
 ```
 
+### 3. Versão web (computador)
+
+O mesmo app roda no navegador, com layout próprio para tela grande
+(menu lateral e painel em colunas). Para testar: `npx expo start --web`.
+Para publicar na Vercel, veja [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md).
+
 ---
 
 ## Variáveis de ambiente / credenciais
