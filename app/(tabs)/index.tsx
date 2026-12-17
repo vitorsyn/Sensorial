@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Grafico24h, Ponto24h } from "../../components/grafico-24h";
 import { PERFIS } from "../../constants/permissoes";
 import {
   Alerta,
@@ -46,6 +47,7 @@ type Resumo24h = {
   umid: Resumo | null;
   total: number;
   ultimaGravacao: Date | null;
+  pontos: Ponto24h[];
 };
 
 const INTERVALO_RESUMO_MS = 60 * 1000;
@@ -182,6 +184,11 @@ export default function HomeScreen() {
       umid: resumir(lista.map((l) => ({ valor: Number(l.umidade), quando: tempo(l) }))),
       total: lista.length,
       ultimaGravacao: lista.length ? new Date(lista[lista.length - 1].criado_em) : null,
+      pontos: lista.map((l) => ({
+        temperatura: Number(l.temperatura),
+        umidade: Number(l.umidade),
+        quando: tempo(l),
+      })),
     });
   }, [sensorId]);
 
@@ -417,6 +424,14 @@ export default function HomeScreen() {
                 <Metrica titulo="Sensação térmica" valor={`${fmt(sensacao)}°C`} />
                 <Metrica titulo="Ponto de orvalho" valor={`${fmt(orvalho)}°C`} />
               </View>
+            )}
+
+            {/* No PC: gráfico das 24h para ocupar a coluna da esquerda */}
+            {desktop && resumo && resumo.total > 0 && (
+              <>
+                <Text style={styles.secaoTitulo}>GRÁFICO DAS ÚLTIMAS 24 HORAS</Text>
+                <Grafico24h pontos={resumo.pontos} />
+              </>
             )}
           </View>
 
